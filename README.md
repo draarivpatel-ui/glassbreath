@@ -1,0 +1,24 @@
+# Glassbreath
+
+A mobile portrait one button HTML5 game built for Slapjam 3.
+
+Hold to blow molten glass wider. Release and it settles inward. Tap on a gold bead mark to fuse a bead. When the steel jacks close, the same press squeezes the neck instead of blowing.
+
+## Run
+
+Open `index.html` through any static file server. The production game has no external assets, fonts, network calls or build step.
+
+## Verify
+
+Use Node 26 or newer.
+
+```sh
+npm test
+npm run balance
+npm run smoke
+npm run e2e
+npm run pack
+npm run verify-package
+```
+
+`debug-e2e.html` is a local inspection harness only. It is excluded from the packaged zip.
