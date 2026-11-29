@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -264,9 +265,17 @@ export async function verifyPackage(options = {}) {
 
 async function main() {
   const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-  const report = await verifyPackage({ root, screenshotPath: path.join(os.tmpdir(), 'glassbreath-package-smoke.png') });
-  console.log(JSON.stringify(report, null, 2));
-  if (!report.ok) process.exitCode = 1;
+  const smokeDir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'glassbreath-smoke-'));
+  try {
+    const report = await verifyPackage({ root, screenshotPath: path.join(smokeDir, 'smoke.png') });
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.ok) process.exitCode = 1;
+  } finally {
+    try {
+      fsSync.rmSync(smokeDir, { recursive: true, force: true });
+    } catch {
+    }
+  }
 }
 
 const invokedAs = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : null;

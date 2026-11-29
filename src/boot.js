@@ -29,6 +29,30 @@ const GAME_BINDINGS = Object.freeze({
   Enter: 'primary',
 });
 
+function guardAudioSync(operation) {
+  try {
+    const result = operation();
+    if (result && typeof result.catch === 'function') {
+      result.catch(() => {});
+    }
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+export function suspendAudioContext(ctx) {
+  return guardAudioSync(() => (
+    ctx && typeof ctx.suspend === 'function' ? ctx.suspend() : null
+  ));
+}
+
+export function resumeAudioContext(ctx) {
+  return guardAudioSync(() => (
+    ctx && typeof ctx.resume === 'function' ? ctx.resume() : null
+  ));
+}
+
 export async function bootGame() {
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   const stage = document.getElementById('stage');
@@ -46,7 +70,7 @@ export async function bootGame() {
     if ('audioSession' in navigator) navigator.audioSession.type = 'playback';
   } catch (_) {
   }
-  audio.armUnlock(window);
+  guardAudioSync(() => audio.armUnlock(window));
   const synth = createSynth(audio);
   const router = createAudioRouter(synth);
   const renderer = createRenderer({ canvas, scaler, reduced: reducedMotion });
@@ -69,7 +93,7 @@ export async function bootGame() {
   });
 
   function toggleMute() {
-    audio.toggleMute();
+    guardAudioSync(() => audio.toggleMute());
   }
 
   function latchInput() {
@@ -81,8 +105,8 @@ export async function bootGame() {
     resetInputForPause(input, latch);
     clearSimLevel(game.state);
     router.stopSustained();
-    const ctx = audio.getContext();
-    if (ctx && typeof ctx.suspend === 'function') ctx.suspend().catch(() => {});
+    const ctx = guardAudioSync(() => audio.getContext());
+    suspendAudioContext(ctx);
   }
 
   installVisibilityPause({ onHide: pauseGame });
@@ -91,8 +115,8 @@ export async function bootGame() {
     if (!paused) return;
     paused = false;
     resumeSuppress = true;
-    const ctx = audio.getContext();
-    if (ctx && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
+    const ctx = guardAudioSync(() => audio.getContext());
+    resumeAudioContext(ctx);
   }
 
   function persistBest(events) {

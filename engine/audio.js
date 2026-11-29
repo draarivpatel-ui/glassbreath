@@ -160,6 +160,16 @@ export function createAudioEngine(options = {}) {
     };
   }
 
+  function writeMasterGain() {
+    if (!masterGain) {
+      return;
+    }
+    try {
+      masterGain.gain.value = muted ? 0 : 1;
+    } catch {
+    }
+  }
+
   function ensureGraph() {
     if (!context) {
       if (!AudioContextClass) {
@@ -170,8 +180,11 @@ export function createAudioEngine(options = {}) {
     observeContext(context);
     if (!masterGain) {
       masterGain = context.createGain();
-      masterGain.gain.value = muted ? 0 : 1;
-      masterGain.connect(context.destination);
+      writeMasterGain();
+      try {
+        masterGain.connect(context.destination);
+      } catch {
+      }
     }
     return context;
   }
@@ -196,7 +209,10 @@ export function createAudioEngine(options = {}) {
     const version = lifecycleVersion;
     try {
       if (!isRunning(ctx) && ctx.state !== 'closed' && typeof ctx.resume === 'function') {
-        await ctx.resume();
+        try {
+          await ctx.resume();
+        } catch {
+        }
       }
     } finally {
       if (version === lifecycleVersion && context === ctx) {
@@ -230,7 +246,10 @@ export function createAudioEngine(options = {}) {
       if (!armSessions.has(session) || !session.armed) {
         return;
       }
-      unlock().catch(() => {});
+      try {
+        unlock().catch(() => {});
+      } catch {
+      }
     };
     const disarm = () => {
       if (!armSessions.has(session)) {
@@ -260,9 +279,7 @@ export function createAudioEngine(options = {}) {
 
   function setMuted(value) {
     muted = Boolean(value);
-    if (masterGain) {
-      masterGain.gain.value = muted ? 0 : 1;
-    }
+    writeMasterGain();
     return muted;
   }
 

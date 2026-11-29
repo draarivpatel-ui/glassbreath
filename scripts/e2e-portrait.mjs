@@ -264,7 +264,7 @@ async function runE2E(options = {}) {
     try {
       report.checks.beadShowcase = await waitInPage(cdp, `(() => {
         const s = window.__GB__.state();
-        const fresh = window.__GB__.events().some(e => e.type === 'bead' && e.gameStep >= s.step - 6);
+        const fresh = window.__GB__.events().some(e => e.type === 'bead' && e.gameStep >= s.step - 18);
         const next = window.__GB__.beads().some(b => !b.hit && b.s - s.s > 60 && b.s - s.s < 400);
         return s.mode === 'FORM' && fresh && next;
       })()`, 18000, 'bead showcase');

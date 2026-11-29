@@ -77,4 +77,7 @@ test('package verifier rejects developer files harness references external urls 
   }
   assert.ok(verify.includes("name === 'index.html' || name === 'LICENSE'"), 'package verifier does not require LICENSE');
   assert.ok(verify.includes("name === 'src/sim/snapshot.js'"), 'package verifier does not exclude the unreferenced snapshot module');
+  assert.ok(verify.includes('mkdtempSync'), 'package verifier does not allocate an exclusive smoke directory');
+  assert.ok(verify.includes('glassbreath-smoke-'), 'package verifier smoke directory does not use the exclusive prefix');
+  assert.ok(verify.includes('rmSync'), 'package verifier does not clean the exclusive smoke directory');
 });

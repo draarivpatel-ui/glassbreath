@@ -70,6 +70,7 @@ export function createInputManager(options = {}) {
   const activePointers = new Map();
   const touchContacts = new Set();
   let primaryTouchPointerId = null;
+  let activeActionPointerId = null;
   let lastPointerId = null;
   let enabled = true;
   let destroyed = false;
@@ -149,11 +150,14 @@ export function createInputManager(options = {}) {
   }
 
   function actionForKeyEvent(event) {
-    if (typeof event.key !== 'string' || !event.key) {
+    if (typeof event.code === 'string' && event.code) {
       return bindings[event.code] ?? null;
     }
+    if (typeof event.key !== 'string' || !event.key) {
+      return null;
+    }
     const stableKey = stableKeyValue(event.key);
-    return bindings[event.code] ?? bindings[event.key] ?? bindings[stableKey] ?? null;
+    return bindings[event.key] ?? bindings[stableKey] ?? null;
   }
 
   function keyIdForEvent(event) {
@@ -236,8 +240,7 @@ export function createInputManager(options = {}) {
     syncActionState(action, 'keyboard');
   }
 
-  function changedTouchesFor(event) {
-    const touches = event.changedTouches;
+  function touchEntriesFor(touches) {
     const result = [];
     if (!touches) {
       return result;
@@ -249,6 +252,18 @@ export function createInputManager(options = {}) {
       }
     }
     return result;
+  }
+
+  function changedTouchesFor(event) {
+    return touchEntriesFor(event.changedTouches);
+  }
+
+  function activeTouchesFor(event) {
+    return touchEntriesFor(event.touches);
+  }
+
+  function isFallbackTouchEvent(event) {
+    return event.pointerId === undefined && event.changedTouches != null;
   }
 
   function pointerIdsForEvent(event) {
@@ -282,7 +297,7 @@ export function createInputManager(options = {}) {
     if (event.isPrimary === false) {
       return true;
     }
-    return pointerTypeForEvent(event) === 'mouse' && mouseButtonForOwnership(event) !== 0;
+    return pointerTypeForEvent(event) !== 'touch' && mouseButtonForOwnership(event) !== 0;
   }
 
   function admissiblePointerIdsForDown(event) {
@@ -296,6 +311,18 @@ export function createInputManager(options = {}) {
     }
     if (rejectedBeforeOwnership(event)) {
       return [];
+    }
+    if (isFallbackTouchEvent(event)) {
+      const activeTouches = activeTouchesFor(event);
+      const changedTouches = changedTouchesFor(event);
+      if (primaryTouchPointerId !== null || activeTouches.length !== 1 || changedTouches.length !== 1) {
+        return [];
+      }
+      if (activeTouches[0].id !== changedTouches[0].id) {
+        return [];
+      }
+      primaryTouchPointerId = changedTouches[0].id;
+      return [primaryTouchPointerId];
     }
     if (!hadTouchContacts && primaryTouchPointerId === null && pointerIds.length) {
       primaryTouchPointerId = pointerIds[0];
@@ -464,6 +491,9 @@ export function createInputManager(options = {}) {
         updateInteractionPosition(event, activePointers.get(pointerId));
         continue;
       }
+      if (activeActionPointerId !== null && activeActionPointerId !== pointerId) {
+        continue;
+      }
       const point = pointFromEvent(event, pointerId);
       const interaction = {
         id: pointerId,
@@ -486,11 +516,29 @@ export function createInputManager(options = {}) {
         attachReleaseFallback();
       }
       if (interaction.action) {
+        activeActionPointerId = pointerId;
         press(interaction.action, 'pointer', interaction.owner);
       }
       pointer.pressed = true;
       lastPointerId = pointerId;
       refreshPointerAggregate();
+    }
+  }
+
+  function releaseInteraction(event, interaction) {
+    updateInteractionPosition(event, interaction);
+    if (interaction.action) {
+      release(interaction.action, 'pointer', interaction.owner);
+    }
+    if (activeActionPointerId === interaction.id) {
+      activeActionPointerId = null;
+    }
+    releaseCapture(interaction);
+    activePointers.delete(interaction.id);
+    pointer.released = true;
+    refreshPointerAggregate();
+    if (activePointers.size === 0) {
+      detachReleaseFallback();
     }
   }
 
@@ -505,7 +553,11 @@ export function createInputManager(options = {}) {
         continue;
       }
       sawActivePointer = true;
-      updateInteractionPosition(event, interaction);
+      if (!isTouchLikeEvent(event) && typeof event.buttons === 'number' && (event.buttons & 1) === 0) {
+        releaseInteraction(event, interaction);
+      } else {
+        updateInteractionPosition(event, interaction);
+      }
     }
     if (!sawActivePointer && activePointers.size === 0 && !isTouchLikeEvent(event)) {
       const point = pointFromEvent(event);
@@ -529,18 +581,7 @@ export function createInputManager(options = {}) {
       event.preventDefault();
     }
     for (const pointerId of ownedIds) {
-      const interaction = activePointers.get(pointerId);
-      updateInteractionPosition(event, interaction);
-      if (interaction.action) {
-        release(interaction.action, 'pointer', interaction.owner);
-      }
-      releaseCapture(interaction);
-      activePointers.delete(pointerId);
-      pointer.released = true;
-    }
-    refreshPointerAggregate();
-    if (activePointers.size === 0) {
-      detachReleaseFallback();
+      releaseInteraction(event, activePointers.get(pointerId));
     }
   }
 
@@ -558,6 +599,7 @@ export function createInputManager(options = {}) {
     activePointers.clear();
     touchContacts.clear();
     primaryTouchPointerId = null;
+    activeActionPointerId = null;
     lastPointerId = null;
     pointer.down = false;
     pointer.pressed = false;
