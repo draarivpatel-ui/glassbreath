@@ -200,6 +200,49 @@ test('a letterbox pointerdown is neither tracked nor captured beside an active g
   assert.deepEqual(pointerTarget.captureCalls, [25]);
 });
 
+test('a letterbox touch released only on window does not block later primary touches', () => {
+  const { pointerTarget, windowTarget, input, latch, drain } = createHarness();
+  pointerDown(pointerTarget, 31, -24, 640);
+  assert.equal(input.snapshot().activePointers, 0);
+  assert.deepEqual(pointerTarget.captureCalls, []);
+  pointerUp(windowTarget, 31, -24, 640);
+  drain();
+  assert.equal(latch.length, 0);
+
+  pointerDown(pointerTarget, 32, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(input.snapshot().activePointers, 1);
+  pointerUp(pointerTarget, 32, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+  assert.equal(input.snapshot().activePointers, 0);
+});
+
+test('an ignored second touch released only on window clears and unblocks later touches', () => {
+  const { pointerTarget, windowTarget, latch, drain } = createHarness();
+  pointerDown(pointerTarget, 85, 360, 640);
+  pointerDown(pointerTarget, 86, 420, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  pointerUp(pointerTarget, 85, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+
+  pointerUp(windowTarget, 86, 420, 640);
+  drain();
+  assert.equal(latch.length, 0);
+
+  pointerDown(pointerTarget, 87, 360, 640);
+  pointerUp(pointerTarget, 87, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+});
+
 test('exact right and bottom canvas edges emit neither mute nor breath input', () => {
   const rect = { left: 320, right: 680, top: 0, bottom: 640 };
   const scale = 0.5;
