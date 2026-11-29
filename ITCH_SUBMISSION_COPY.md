@@ -18,7 +18,7 @@ Five acts of glass from clear flint to amber, cobalt, emerald and ruby. The firs
 Stray too far from the mould for too long and the piece shatters. Three breaks end the shift.
 
 Controls
-Space, Enter, Up arrow, a click or a touch. M or the speaker icon mutes.
+Space, Enter, a click or a touch. The speaker icon mutes.
 
 Made for Slapjam 3, theme One Button. Every image, letter and sound is drawn or synthesised in code at runtime. There are no asset files and no network requests.
 

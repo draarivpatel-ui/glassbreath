@@ -39,15 +39,20 @@ export function createSynth(audio) {
     const ctx = context();
     if (!ctx || !ready()) return null;
     if (!bus) {
-      bus = ctx.createGain();
-      bus.gain.value = 0.9;
-      const compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -18;
-      compressor.ratio.value = 4;
-      compressor.attack.value = 0.003;
-      compressor.release.value = 0.120;
-      bus.connect(compressor);
-      compressor.connect(audio.getMasterGain());
+      try {
+        bus = ctx.createGain();
+        bus.gain.value = 0.9;
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -18;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.120;
+        bus.connect(compressor);
+        compressor.connect(audio.getMasterGain());
+      } catch (_) {
+        bus = null;
+        return null;
+      }
     }
     return bus;
   }
@@ -64,8 +69,11 @@ export function createSynth(audio) {
   }
 
   function connectSource(node, when, stopAt) {
-    node.start(when);
-    if (stopAt) node.stop(stopAt);
+    try {
+      node.start(when);
+      if (stopAt) node.stop(stopAt);
+    } catch (_) {
+    }
     return node;
   }
 

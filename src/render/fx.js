@@ -103,9 +103,18 @@ function burst(fx, x, y, color, count, speed, shard = false, reduced = false) {
   }
 }
 
+export function clearRunFx(fx) {
+  fx.particles.length = 0;
+  fx.flashes.length = 0;
+  fx.flying = null;
+  fx.shake = 0;
+}
+
 export function fxEvents(fx, events, state, reduced = false) {
   for (const event of events) {
-    if (event.type === 'ring' && event.band === 'perfect' && event.streak > 0 && event.streak % 4 === 0) {
+    if (event.type === 'restart') {
+      clearRunFx(fx);
+    } else if (event.type === 'ring' && event.band === 'perfect' && event.streak > 0 && event.streak % 4 === 0) {
       const y = profileY(event.s, state.glass.s);
       fx.flashes.push({ x: 360 - event.r, y, r: 8, age: 0, life: 0.08, color: 'rgba(255,255,255,0.9)' });
       fx.flashes.push({ x: 360 + event.r, y, r: 8, age: 0, life: 0.08, color: 'rgba(255,255,255,0.9)' });

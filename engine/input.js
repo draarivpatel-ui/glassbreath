@@ -68,6 +68,8 @@ export function createInputManager(options = {}) {
   const usePointerEvents = options.usePointerEvents ?? typeof globalThis.PointerEvent !== 'undefined';
   const fallbackRemovers = [];
   const activePointers = new Map();
+  const touchContacts = new Set();
+  let primaryTouchPointerId = null;
   let lastPointerId = null;
   let enabled = true;
   let destroyed = false;
@@ -268,6 +270,57 @@ export function createInputManager(options = {}) {
     return event.pointerType ?? (event.changedTouches ? 'touch' : 'mouse');
   }
 
+  function mouseButtonForOwnership(event) {
+    const button = typeof event.button === 'number' ? event.button : 0;
+    if ((event.type === 'pointercancel' || event.type === 'lostpointercapture') && button < 0) {
+      return 0;
+    }
+    return button;
+  }
+
+  function rejectedBeforeOwnership(event) {
+    if (event.isPrimary === false) {
+      return true;
+    }
+    return pointerTypeForEvent(event) === 'mouse' && mouseButtonForOwnership(event) !== 0;
+  }
+
+  function admissiblePointerIdsForDown(event) {
+    const pointerIds = pointerIdsForEvent(event);
+    if (!isTouchLikeEvent(event)) {
+      return rejectedBeforeOwnership(event) ? [] : pointerIds;
+    }
+    const hadTouchContacts = touchContacts.size > 0;
+    for (const pointerId of pointerIds) {
+      touchContacts.add(pointerId);
+    }
+    if (rejectedBeforeOwnership(event)) {
+      return [];
+    }
+    if (!hadTouchContacts && primaryTouchPointerId === null && pointerIds.length) {
+      primaryTouchPointerId = pointerIds[0];
+    }
+    return pointerIds.filter((pointerId) => pointerId === primaryTouchPointerId);
+  }
+
+  function admissiblePointerIdsForUp(event) {
+    const pointerIds = pointerIdsForEvent(event);
+    const rejected = rejectedBeforeOwnership(event);
+    if (!isTouchLikeEvent(event)) {
+      return rejected ? [] : pointerIds;
+    }
+    const admissible = rejected
+      ? []
+      : pointerIds.filter((pointerId) => pointerId === primaryTouchPointerId);
+    for (const pointerId of pointerIds) {
+      touchContacts.delete(pointerId);
+    }
+    if (primaryTouchPointerId !== null && !touchContacts.has(primaryTouchPointerId)) {
+      primaryTouchPointerId = null;
+    }
+    return admissible;
+  }
+
   function pointerSourceForEvent(event, pointerId = null) {
     const touches = changedTouchesFor(event);
     if (!touches.length) {
@@ -406,7 +459,7 @@ export function createInputManager(options = {}) {
     if (preventDefault && event.cancelable !== false && typeof event.preventDefault === 'function') {
       event.preventDefault();
     }
-    for (const pointerId of pointerIdsForEvent(event)) {
+    for (const pointerId of admissiblePointerIdsForDown(event)) {
       if (activePointers.has(pointerId)) {
         updateInteractionPosition(event, activePointers.get(pointerId));
         continue;
@@ -468,7 +521,7 @@ export function createInputManager(options = {}) {
     if (!enabled) {
       return;
     }
-    const ownedIds = pointerIdsForEvent(event).filter((pointerId) => activePointers.has(pointerId));
+    const ownedIds = admissiblePointerIdsForUp(event).filter((pointerId) => activePointers.has(pointerId));
     if (!ownedIds.length) {
       return;
     }
@@ -503,6 +556,8 @@ export function createInputManager(options = {}) {
     }
     releaseAllCaptures();
     activePointers.clear();
+    touchContacts.clear();
+    primaryTouchPointerId = null;
     lastPointerId = null;
     pointer.down = false;
     pointer.pressed = false;

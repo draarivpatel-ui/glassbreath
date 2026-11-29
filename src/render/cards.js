@@ -32,23 +32,33 @@ export function drawTitleCard(ctx, state, time) {
 export function resultsStatLayout(state) {
   const row = 742;
   const iconY = row + 21;
-  const unit = 7;
+  const baseUnit = 7;
   const iconSlot = 46;
   const gap = 14;
+  const columnGap = 12;
+  const contentLeft = 84;
+  const contentRight = 636;
   const defs = [
     { key: 'best', cx: 168, value: state.bestScore },
     { key: 'pieces', cx: 360, value: state.stats.piecesCompleted },
     { key: 'beads', cx: 552, value: state.stats.beadHits },
-  ];
-  const columns = defs.map((def) => {
-    const text = String(Math.max(0, Math.floor(def.value)));
-    const textWidth = measureStrokeText(text, unit);
-    const width = iconSlot + gap + textWidth;
-    const left = def.cx - width / 2;
+  ].map((def) => ({
+    ...def,
+    text: String(Math.max(0, Math.floor(def.value))),
+  }));
+  for (const def of defs) {
+    def.textUnitWidth = measureStrokeText(def.text, 1);
+  }
+
+  function widthFor(def, unit) {
+    return iconSlot + gap + def.textUnitWidth * unit;
+  }
+
+  function placeColumn(def, left, unit) {
+    const width = widthFor(def, unit);
     return {
       ...def,
-      text,
-      textWidth,
+      textWidth: def.textUnitWidth * unit,
       width,
       left,
       right: left + width,
@@ -57,8 +67,40 @@ export function resultsStatLayout(state) {
       row,
       iconY,
     };
-  });
-  return { row, iconY, unit, iconSlot, gap, columns };
+  }
+
+  function fixedColumns(unit) {
+    return defs.map((def) => placeColumn(def, def.cx - widthFor(def, unit) / 2, unit));
+  }
+
+  function packedColumns(unit) {
+    const width = defs.reduce((sum, def) => sum + widthFor(def, unit), 0) + columnGap * (defs.length - 1);
+    let x = 360 - width / 2;
+    return defs.map((def) => {
+      const column = placeColumn(def, x, unit);
+      x += column.width + columnGap;
+      return column;
+    });
+  }
+
+  function fitsFixed(columns) {
+    if (columns[0].left < contentLeft || columns[columns.length - 1].right > contentRight) return false;
+    return columns.slice(1).every((column, index) => column.left - columns[index].right >= columnGap);
+  }
+
+  let unit = baseUnit;
+  let columns = fixedColumns(unit);
+  if (!fitsFixed(columns)) {
+    const availableTextWidth = (contentRight - contentLeft)
+      - defs.length * (iconSlot + gap)
+      - (defs.length - 1) * columnGap;
+    const textWidthAtBase = defs.reduce((sum, def) => sum + def.textUnitWidth, 0) * baseUnit;
+    if (textWidthAtBase > availableTextWidth) {
+      unit = baseUnit * availableTextWidth / textWidthAtBase;
+    }
+    columns = packedColumns(unit);
+  }
+  return { row, iconY, unit, iconSlot, gap, columnGap, columns };
 }
 
 export function drawResultsCard(ctx, state, time) {

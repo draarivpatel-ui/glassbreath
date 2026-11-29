@@ -1,4 +1,6 @@
+import { mkdtempSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -60,13 +62,25 @@ async function mouse(cdp, type, x, y) {
   await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
 }
 
+const KEY_CODES = new Map([
+  ['Space', 32],
+  ['Enter', 13],
+  ['Escape', 27],
+  ['ArrowUp', 38],
+  ['ArrowDown', 40],
+  ['KeyM', 77],
+  ['KeyP', 80],
+  ['KeyX', 88],
+]);
+
 async function key(cdp, type, code, keyName, autoRepeat = false) {
+  const virtualKeyCode = KEY_CODES.get(code) ?? 0;
   await cdp.send('Input.dispatchKeyEvent', {
     type,
     code,
     key: keyName,
-    windowsVirtualKeyCode: keyName === ' ' ? 32 : 13,
-    nativeVirtualKeyCode: keyName === ' ' ? 32 : 13,
+    windowsVirtualKeyCode: virtualKeyCode,
+    nativeVirtualKeyCode: virtualKeyCode,
     autoRepeat,
   });
 }
@@ -80,10 +94,12 @@ async function runE2E(options = {}) {
   let serverInfo = null;
   let chrome = null;
   let cdp = null;
+  let chromeProfileDir = null;
 
   try {
     serverInfo = await startStaticServer(root);
-    chrome = await launchHeadlessChrome({ timeoutMs: 12000, windowWidth: 720, windowHeight: 1280, profileDir: '/private/tmp/agent-work/glassbreath-r1' });
+    chromeProfileDir = mkdtempSync(path.join(os.tmpdir(), 'glassbreath-e2e-'));
+    chrome = await launchHeadlessChrome({ timeoutMs: 12000, windowWidth: 720, windowHeight: 1280, profileDir: chromeProfileDir });
     async function attachTarget() {
       const target = await createDebugTarget(chrome.browserWebSocketUrl, 'about:blank');
       cdp = await CdpConnection.connect(target.webSocketDebuggerUrl, 60000);
@@ -187,13 +203,25 @@ async function runE2E(options = {}) {
     await touch(cdp, 'touchEnd', 360, 640);
 
     mark('keyboard test');
-    for (const [code, keyName] of [['KeyX', 'x'], ['Escape', 'Escape'], ['KeyP', 'p'], ['ArrowDown', 'ArrowDown']]) {
-      const before = await evaluate(cdp, 'window.__GB__.state().step');
+    await navigate('?seed=11', { width: 720, height: 1280, deviceScaleFactor: 1, mobile: true });
+    const keyboardBefore = await evaluate(cdp, `({ mode: window.__GB__.state().mode, simLevel: window.__GB__.state().simLevel, muted: window.__GB__.audioState().muted })`);
+    for (const [code, keyName] of [['KeyX', 'x'], ['Escape', 'Escape'], ['KeyP', 'p'], ['ArrowDown', 'ArrowDown'], ['ArrowUp', 'ArrowUp'], ['KeyM', 'm']]) {
       await key(cdp, 'keyDown', code, keyName);
+      await delay(30);
       await key(cdp, 'keyUp', code, keyName);
-      const after = await evaluate(cdp, 'window.__GB__.state().step');
-      if (after < before) errors.push(`${code} reset sim state`);
     }
+    await delay(180);
+    const keyboardAfter = await evaluate(cdp, `({ mode: window.__GB__.state().mode, simLevel: window.__GB__.state().simLevel, muted: window.__GB__.audioState().muted })`);
+    report.checks.keyboardAllowlist = { before: keyboardBefore, after: keyboardAfter };
+    if (keyboardAfter.mode !== keyboardBefore.mode || keyboardAfter.simLevel !== keyboardBefore.simLevel) {
+      errors.push('ArrowUp or another forbidden key triggered gameplay');
+    }
+    if (keyboardAfter.muted !== keyboardBefore.muted) errors.push('KeyM toggled mute');
+    await key(cdp, 'keyDown', 'Space', ' ');
+    await delay(40);
+    await key(cdp, 'keyUp', 'Space', ' ');
+    await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true }).catch(() => {});
+    await waitFor(cdp, `window.__GB__.state().mode === 'FORM'`, 1500, 'Space starts gameplay');
 
     mark('pause test');
     await evaluate(cdp, 'window.__GB__.forceHide()');
@@ -321,7 +349,9 @@ async function runE2E(options = {}) {
       chrome.child.kill('SIGTERM');
       await delay(500);
       if (chrome.child.exitCode === null) chrome.child.kill('SIGKILL');
-      await fs.rm(chrome.profileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }).catch(() => {});
+    }
+    if (chromeProfileDir) {
+      await fs.rm(chromeProfileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }).catch(() => {});
     }
     if (serverInfo) await serverInfo.close();
   }

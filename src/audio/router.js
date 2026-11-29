@@ -1,6 +1,13 @@
 import { jawAt } from '../sim/profile.js';
 import { CFG } from '../config.js';
 
+function setTargetAtTime(param, value, now, constant) {
+  try {
+    param.setTargetAtTime(value, now, constant);
+  } catch (_) {
+  }
+}
+
 function stopVoice(voice) {
   if (!voice) return;
   if (typeof voice.stop === 'function') {
@@ -50,8 +57,8 @@ export function createAudioRouter(synth) {
     if (sustained.breath) {
       const now = synth.now();
       const targetGain = holding ? 0.09 : 0;
-      sustained.breath.gain.gain.setTargetAtTime(targetGain, now, holding ? 0.03 : 0.08);
-      sustained.breath.filter.frequency.setTargetAtTime(500 + 1500 * Math.max(0, Math.min(1, state.glass.v / 250)), now, 0.04);
+      setTargetAtTime(sustained.breath.gain.gain, targetGain, now, holding ? 0.03 : 0.08);
+      setTargetAtTime(sustained.breath.filter.frequency, 500 + 1500 * Math.max(0, Math.min(1, state.glass.v / 250)), now, 0.04);
     }
 
     if (forming && !sustained.sing) sustained.sing = synth.startOscillator('sine', 196, 0.025);
@@ -61,7 +68,7 @@ export function createAudioRouter(synth) {
     }
     if (sustained.sing) {
       const now = synth.now();
-      sustained.sing.osc.frequency.setTargetAtTime(196 * 2 ** ((200 - state.glass.r) / 160), now, 0.05);
+      setTargetAtTime(sustained.sing.osc.frequency, 196 * 2 ** ((200 - state.glass.r) / 160), now, 0.05);
     }
 
     if (forming && jaw && holding && !sustained.squeeze) sustained.squeeze = synth.startOscillator('sawtooth', 110, 0.04, 600);
@@ -88,29 +95,37 @@ export function createAudioRouter(synth) {
   return {
     stopSustained,
     handleEvents(events, state) {
-      for (const event of events) {
-        if (event.type === 'ring' && event.band === 'perfect' && event.streak > 0 && event.streak % 4 === 0) {
-          synth.ring(event.streak);
-        } else if (event.type === 'bead') {
-          synth.bead(event.perfect, state.streak);
-        } else if (event.type === 'crackoff') {
-          synth.crackoff();
-        } else if (event.type === 'masterwork') {
-          synth.masterwork();
-        } else if (event.type === 'break') {
-          if (event.kind === 'shatter') synth.shatter();
-          else synth.slump();
-          stopSustained();
-        } else if (event.type === 'act') {
-          synth.actChange();
-          sustained.furnace?.swell?.();
-        } else if (event.type === 'gameover') {
-          stopSustained();
+      try {
+        for (const event of events) {
+          if (event.type === 'ring' && event.band === 'perfect' && event.streak > 0 && event.streak % 4 === 0) {
+            synth.ring(event.streak);
+          } else if (event.type === 'bead') {
+            synth.bead(event.perfect, state.streak);
+          } else if (event.type === 'crackoff') {
+            synth.crackoff();
+          } else if (event.type === 'masterwork') {
+            synth.masterwork();
+          } else if (event.type === 'break') {
+            if (event.kind === 'shatter') synth.shatter();
+            else synth.slump();
+            stopSustained();
+          } else if (event.type === 'act') {
+            synth.actChange();
+            sustained.furnace?.swell?.();
+          } else if (event.type === 'gameover') {
+            stopSustained();
+          }
         }
+      } catch (_) {
+        stopSustained();
       }
     },
     update(state, paused) {
-      ensureSustained(state, paused);
+      try {
+        ensureSustained(state, paused);
+      } catch (_) {
+        stopSustained();
+      }
     },
   };
 }

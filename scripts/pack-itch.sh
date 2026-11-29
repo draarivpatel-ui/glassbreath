@@ -10,10 +10,12 @@ STAGING=$(mktemp -d "${TMPDIR:-/tmp}/glassbreath-pack.XXXXXX")
 trap 'rm -rf "$STAGING"' EXIT HUP INT TERM
 mkdir -p "$STAGING/engine" "$STAGING/src"
 cp "$ROOT/index.html" "$STAGING/index.html"
+cp "$ROOT/LICENSE" "$STAGING/LICENSE"
 cp "$ROOT/engine/"*.js "$STAGING/engine/"
 cp -R "$ROOT/src/" "$STAGING/src/"
 rm -rf "$STAGING/src/dev"
 rm -f "$STAGING/src/platform/debug.js" "$STAGING/src/platform/debug-main.js"
+rm -f "$STAGING/src/sim/snapshot.js"
 for forbidden_file in \
   "$STAGING/debug-e2e.html" \
   "$STAGING/src/dev/bots.js" \
@@ -25,6 +27,10 @@ do
     exit 1
   fi
 done
+if [ -e "$STAGING/src/sim/snapshot.js" ]; then
+  echo "unreferenced snapshot module packaged" >&2
+  exit 1
+fi
 DEVELOPER_PATTERN='__jamHarnessStatus|__GB__|__glassbreathDebug|bots\.js|debug\.js|debug-main\.js|debug-e2e\.html|edgeProvider|onRuntime|startAtZone|startAtAct|triggerHide|forceResults|forceGameOver|debugController|createExpertBot|createMediocreBot|\?debug|debug=1|URLSearchParams|location\.search'
 if grep -R -n -E "$DEVELOPER_PATTERN" "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then
   echo "developer harness reference found" >&2
@@ -48,6 +54,8 @@ if grep -R -n -E 'fetch\(|XMLHttpRequest|WebSocket' "$STAGING/index.html" "$STAG
 fi
 mkdir -p "$(dirname -- "$OUT")"
 rm -f "$OUT"
+find "$STAGING" -type f -exec touch -t 202611280000 {} +
+find "$STAGING" -type d -exec touch -t 202611280000 {} +
 (cd "$STAGING" && zip -q -X -r "$OUT" . -x '.*' '*/.*')
 [ -f "$OUT" ] || { echo "zip was not created" >&2; exit 1; }
 if unzip -Z1 "$OUT" | grep -E '(^|/)(bots\.js|debug[^/]*\.js|debug[^/]*\.html)$|(^|/)dev(/|$)|^(tests|scripts|tools)(/|$)' >/dev/null; then

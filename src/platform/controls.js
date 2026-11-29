@@ -28,9 +28,6 @@ export function drainInputEdges(input, latch, onMute) {
   for (const edge of input.drainEdges(MUTE_POINTER_ACTION)) {
     if (edge === 'DOWN') onMute();
   }
-  for (const edge of input.drainEdges('mute')) {
-    if (edge === 'DOWN') onMute();
-  }
   for (const edge of input.drainEdges('primary')) {
     latch.pushEdge(edge);
   }

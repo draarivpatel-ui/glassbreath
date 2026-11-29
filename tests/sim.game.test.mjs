@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../src/config.js';
-import { createGame, stepGame } from '../src/sim/game.js';
+import { clearSimLevel, createGame, stepGame } from '../src/sim/game.js';
 
 function flatPiece({ act = 2, len = 1200, speed = 100, jaw = false, heat = false } = {}) {
   return {
@@ -184,6 +184,36 @@ test('same step DOWN UP holds for exactly one step while final level is up', () 
   const afterTap = game.state.glass.v;
   game.step([]);
   assert.ok(game.state.glass.v < afterTap);
+});
+
+test('pause cleanup clears a held simulated level', () => {
+  const game = startedGame();
+  game.step(['DOWN']);
+  assert.equal(game.state.simLevel, true);
+  clearSimLevel(game.state);
+  assert.equal(game.state.simLevel, false);
+  game.step([]);
+  assert.equal(game.state.simLevel, false);
+});
+
+test('vessel and completion histories keep only the last eight while counters survive', () => {
+  const game = startedGame();
+  let guard = 0;
+  while (game.state.stats.piecesCompleted < 10 && guard < 2000) {
+    guard += 1;
+    if (game.state.mode === 'FORM') {
+      game.state.piece = flatPiece({ act: 1, len: 20, speed: 100 });
+      game.state.glass.s = 19;
+      game.state.glass.r = 100;
+      game.state.glass.v = 0;
+      game.state.glass.strain = 0;
+    }
+    game.step([]);
+  }
+  assert.equal(game.state.stats.piecesCompleted, 10);
+  assert.equal(game.state.pieces.length, 8);
+  assert.equal(game.state.completionTimes.length, 8);
+  assert.ok(game.state.completionTimes.every((time) => Number.isFinite(time) && time > 0));
 });
 
 test('results restart requires lockout then a fresh DOWN and starts with breath honored', () => {

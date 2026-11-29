@@ -2,7 +2,7 @@ import { createCanvasScaler, createFixedTimestepLoop } from '../../engine/loop.j
 import { createInputManager } from '../../engine/input.js';
 import { createAudioEngine as createKitAudioEngine } from '../../engine/audio.js';
 import { CFG } from '../config.js';
-import { createGame } from '../sim/game.js';
+import { clearSimLevel, createGame } from '../sim/game.js';
 import { createButtonLatch } from '../sim/button.js';
 import { createRenderer } from '../render/renderer.js';
 import { createSynth } from '../audio/synth.js';
@@ -24,10 +24,10 @@ const GAME_BINDINGS = Object.freeze({
   KeyX: null,
   Escape: null,
   KeyP: null,
+  ArrowUp: null,
+  KeyM: null,
   Space: 'primary',
   Enter: 'primary',
-  ArrowUp: 'primary',
-  KeyM: 'mute',
 });
 
 function params() {
@@ -107,6 +107,7 @@ async function bootDebug() {
   function pauseGame() {
     paused = true;
     resetInputForPause(input, latch);
+    clearSimLevel(game.state);
     botLevel = false;
     router.stopSustained();
     const ctx = audio.getContext();

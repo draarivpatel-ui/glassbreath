@@ -163,11 +163,12 @@ async function gitOutput(root, args, encoding = 'utf8') {
 
 function expectedProductionPaths(headFiles) {
   return headFiles.filter((name) => {
-    if (name === 'index.html') return true;
+    if (name === 'index.html' || name === 'LICENSE') return true;
     if (/^engine\/[^/]+\.js$/.test(name)) return true;
     if (!/^src\/.+\.js$/.test(name)) return false;
     if (name.startsWith('src/dev/')) return false;
     if (name === 'src/platform/debug.js' || name === 'src/platform/debug-main.js') return false;
+    if (name === 'src/sim/snapshot.js') return false;
     return true;
   }).sort();
 }

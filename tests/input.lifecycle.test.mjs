@@ -36,8 +36,8 @@ function createHarness(options = {}) {
   const input = createInputManager({
     keyboardTarget,
     pointerTarget,
-    usePointerEvents: true,
-    bindings: { ArrowLeft: null, KeyA: null, ArrowRight: null, KeyD: null, ArrowDown: null, KeyS: null, KeyW: null, KeyZ: null, KeyX: null, Escape: null, KeyP: null, Space: 'primary', Enter: 'primary', ArrowUp: 'primary', KeyM: 'mute' },
+    usePointerEvents: options.usePointerEvents ?? true,
+    bindings: { ArrowLeft: null, KeyA: null, ArrowRight: null, KeyD: null, ArrowDown: null, KeyS: null, KeyW: null, KeyZ: null, KeyX: null, Escape: null, KeyP: null, ArrowUp: null, KeyM: null, Space: 'primary', Enter: 'primary' },
     mapPoint: options.mapPoint ?? ((x, y) => ({ x, y })),
     pointerAction: actionForPointer,
   });
@@ -55,16 +55,31 @@ function keyUp(target, code = 'Space', key = ' ') {
   target.dispatch('keyup', { code, key });
 }
 
-function pointerDown(target, pointerId, x, y) {
-  target.dispatch('pointerdown', { pointerId, clientX: x, clientY: y, pointerType: 'touch' });
+function pointerDown(target, pointerId, x, y, extras = {}) {
+  target.dispatch('pointerdown', { type: 'pointerdown', pointerId, clientX: x, clientY: y, pointerType: 'touch', button: 0, isPrimary: true, ...extras });
 }
 
 function pointerMove(target, pointerId, x, y) {
-  target.dispatch('pointermove', { pointerId, clientX: x, clientY: y, pointerType: 'touch' });
+  target.dispatch('pointermove', { type: 'pointermove', pointerId, clientX: x, clientY: y, pointerType: 'touch', button: -1, isPrimary: true });
 }
 
-function pointerUp(target, pointerId, x, y) {
-  target.dispatch('pointerup', { pointerId, clientX: x, clientY: y, pointerType: 'touch' });
+function pointerUp(target, pointerId, x, y, extras = {}) {
+  target.dispatch('pointerup', { type: 'pointerup', pointerId, clientX: x, clientY: y, pointerType: 'touch', button: 0, isPrimary: true, ...extras });
+}
+
+function mouseDown(target, x, y, button, extras = {}) {
+  target.dispatch('pointerdown', { type: 'pointerdown', pointerId: 90, clientX: x, clientY: y, pointerType: 'mouse', button, isPrimary: true, ...extras });
+}
+
+function mouseUp(target, x, y, button, extras = {}) {
+  target.dispatch('pointerup', { type: 'pointerup', pointerId: 90, clientX: x, clientY: y, pointerType: 'mouse', button, isPrimary: true, ...extras });
+}
+
+function fallbackTouch(target, type, touches) {
+  target.dispatch(type, {
+    type,
+    changedTouches: touches.map(([identifier, clientX, clientY]) => ({ identifier, clientX, clientY })),
+  });
 }
 
 test('pause reset with hands off accepts a fresh press and release cleanly', () => {
@@ -230,23 +245,135 @@ test('paused resume discards a leading stale UP before a fresh DOWN', () => {
   assert.equal(latch.consume(), null);
 });
 
-test('only Space Enter ArrowUp and KeyM are live keyboard bindings', () => {
+test('only Space and Enter are live keyboard bindings', () => {
   const { keyboardTarget, latch, mute, drain } = createHarness();
-  for (const [code, key] of [['KeyZ', 'z'], ['KeyX', 'x'], ['Escape', 'Escape'], ['KeyP', 'p'], ['ArrowDown', 'ArrowDown']]) {
+  for (const [code, key] of [['KeyZ', 'z'], ['KeyX', 'x'], ['Escape', 'Escape'], ['KeyP', 'p'], ['ArrowDown', 'ArrowDown'], ['ArrowUp', 'ArrowUp'], ['KeyM', 'm']]) {
     keyDown(keyboardTarget, code, key);
     keyUp(keyboardTarget, code, key);
   }
   drain();
   assert.equal(latch.length, 0);
   assert.equal(mute.count, 0);
-  keyDown(keyboardTarget, 'ArrowUp', 'ArrowUp');
-  keyUp(keyboardTarget, 'ArrowUp', 'ArrowUp');
-  keyDown(keyboardTarget, 'KeyM', 'm');
-  keyUp(keyboardTarget, 'KeyM', 'm');
+  keyDown(keyboardTarget, 'Space', ' ');
+  keyUp(keyboardTarget, 'Space', ' ');
+  keyDown(keyboardTarget, 'Enter', 'Enter');
+  keyUp(keyboardTarget, 'Enter', 'Enter');
   drain();
   assert.equal(latch.consume(), 'DOWN');
   assert.equal(latch.consume(), 'UP');
-  assert.equal(mute.count, 1);
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+  assert.equal(mute.count, 0);
+});
+
+test('secondary and middle mouse clicks cannot start play or toggle mute', () => {
+  const { pointerTarget, latch, mute, drain } = createHarness();
+  for (const button of [1, 2]) {
+    mouseDown(pointerTarget, 360, 640, button);
+    mouseUp(pointerTarget, 360, 640, button);
+    mouseDown(pointerTarget, 700, 30, button);
+    mouseUp(pointerTarget, 700, 30, button);
+  }
+  drain();
+  assert.equal(latch.length, 0);
+  assert.equal(mute.count, 0);
+
+  mouseDown(pointerTarget, 360, 640, 0);
+  mouseUp(pointerTarget, 360, 640, 0);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+});
+
+test('a non-primary pointer cannot start play or toggle mute', () => {
+  const { pointerTarget, latch, mute, drain } = createHarness();
+  pointerDown(pointerTarget, 61, 360, 640, { isPrimary: false });
+  pointerUp(pointerTarget, 61, 360, 640, { isPrimary: false });
+  pointerDown(pointerTarget, 62, 700, 30, { isPrimary: false });
+  pointerUp(pointerTarget, 62, 700, 30, { isPrimary: false });
+  drain();
+  assert.equal(latch.length, 0);
+  assert.equal(mute.count, 0);
+
+  pointerDown(pointerTarget, 63, 360, 640);
+  pointerUp(pointerTarget, 63, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+});
+
+test('a second simultaneous touch cannot tap mute or prolong a hold', () => {
+  const { pointerTarget, latch, mute, drain } = createHarness();
+  pointerDown(pointerTarget, 71, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  pointerDown(pointerTarget, 72, 700, 30);
+  pointerUp(pointerTarget, 72, 700, 30);
+  drain();
+  assert.equal(mute.count, 0);
+  assert.equal(latch.length, 0);
+  pointerUp(pointerTarget, 71, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+});
+
+test('an ignored live touch blocks fresh contacts until every finger leaves', () => {
+  const { pointerTarget, latch, drain } = createHarness();
+  pointerDown(pointerTarget, 81, 360, 640);
+  pointerDown(pointerTarget, 82, 420, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  pointerUp(pointerTarget, 81, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+
+  pointerDown(pointerTarget, 83, 360, 640);
+  drain();
+  assert.equal(latch.length, 0);
+  pointerUp(pointerTarget, 82, 420, 640);
+  pointerUp(pointerTarget, 83, 360, 640);
+  drain();
+  assert.equal(latch.length, 0);
+
+  pointerDown(pointerTarget, 84, 360, 640);
+  pointerUp(pointerTarget, 84, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+});
+
+test('the touch fallback accepts one contact and rejects simultaneous extras', () => {
+  const { pointerTarget, latch, mute, drain } = createHarness({ usePointerEvents: false });
+  fallbackTouch(pointerTarget, 'touchstart', [[91, 360, 640], [92, 700, 30]]);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(mute.count, 0);
+
+  fallbackTouch(pointerTarget, 'touchend', [[91, 360, 640]]);
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+
+  fallbackTouch(pointerTarget, 'touchstart', [[93, 360, 640]]);
+  drain();
+  assert.equal(latch.length, 0);
+  fallbackTouch(pointerTarget, 'touchend', [[92, 700, 30], [93, 360, 640]]);
+  drain();
+  assert.equal(latch.length, 0);
+  assert.equal(mute.count, 0);
+
+  fallbackTouch(pointerTarget, 'touchstart', [[94, 360, 640]]);
+  fallbackTouch(pointerTarget, 'touchend', [[94, 360, 640]]);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
 });
 
 test('paused catchup frames resume only on the final queued sim step', () => {

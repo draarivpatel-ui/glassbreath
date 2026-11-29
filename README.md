@@ -2,7 +2,7 @@
 
 A mobile portrait one button HTML5 game built for Slapjam 3.
 
-Hold to blow molten glass wider. Release and it settles inward. Tap on a gold bead mark to fuse a bead. When the steel jacks close, the same press squeezes the neck instead of blowing.
+Hold to blow molten glass wider. Release and it settles inward. Tap on a gold bead mark to fuse a bead. When the steel jacks close, the same press squeezes the neck instead of blowing. Play with Space, Enter, a click or a touch. The speaker icon mutes.
 
 ## Run
 
@@ -10,7 +10,7 @@ Open `index.html` through any static file server. The production game has no ext
 
 ## Verify
 
-Use Node 26 or newer.
+Use Node 26 or newer. Browser verification needs Chrome or Chromium, and package verification needs the `zip` and `unzip` commands.
 
 ```sh
 npm test

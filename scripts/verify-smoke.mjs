@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -107,8 +109,7 @@ export async function findChromeExecutable(candidates = []) {
 
 export async function launchHeadlessChrome(options = {}) {
   const executable = await findChromeExecutable(options.chromePath ? [options.chromePath] : []);
-  const profileDir = options.profileDir ?? '/private/tmp/agent-work/glassbreath-r1';
-  await fs.rm(profileDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  const profileDir = options.profileDir ?? mkdtempSync(path.join(os.tmpdir(), 'glassbreath-smoke-'));
   await fs.mkdir(profileDir, { recursive: true });
   const args = [
     '--headless=new',

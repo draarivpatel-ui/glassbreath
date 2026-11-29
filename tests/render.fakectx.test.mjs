@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../src/sim/game.js';
 import { createRenderer } from '../src/render/renderer.js';
+import { createFx, fxEvents } from '../src/render/fx.js';
+import { resultsStatLayout } from '../src/render/cards.js';
 import { CFG } from '../src/config.js';
 
 function fakeContext() {
@@ -60,4 +62,34 @@ test('one frame of every state renders without native round rectangle text shado
   assert.equal(ctx.roundRect, undefined);
   assert.ok(ctx.calls.includes('fill'));
   assert.ok(ctx.calls.includes('stroke'));
+});
+
+test('restart clears particles flashes flying vessels and shake from the prior run', () => {
+  const fx = createFx();
+  fx.particles.push({ x: 1, y: 2, vx: 0, vy: 0, age: 0, life: 1, size: 2, color: '#fff', spin: 0, spinV: 0 });
+  fx.flashes.push({ x: 1, y: 2, r: 3, age: 0, life: 1, color: '#fff' });
+  fx.flying = { vessel: {}, age: 0, life: 1, targetX: 100 };
+  fx.shake = 4;
+  fxEvents(fx, [{ type: 'restart' }], { pieces: [] });
+  assert.equal(fx.particles.length, 0);
+  assert.equal(fx.flashes.length, 0);
+  assert.equal(fx.flying, null);
+  assert.equal(fx.shake, 0);
+});
+
+test('results stat columns keep positive gaps at large scores and piece counts', () => {
+  const state = {
+    bestScore: 10000,
+    stats: { piecesCompleted: 100, beadHits: 100 },
+  };
+  const layout = resultsStatLayout(state);
+  const gaps = [layout.columns[1].left - layout.columns[0].right, layout.columns[2].left - layout.columns[1].right];
+  assert.ok(gaps.every((gap) => gap >= layout.columnGap), `gaps ${gaps}`);
+
+  const wider = resultsStatLayout({
+    bestScore: 99999,
+    stats: { piecesCompleted: 999, beadHits: 999 },
+  });
+  const widerGaps = [wider.columns[1].left - wider.columns[0].right, wider.columns[2].left - wider.columns[1].right];
+  assert.ok(widerGaps.every((gap) => gap >= wider.columnGap), `wider gaps ${widerGaps}`);
 });

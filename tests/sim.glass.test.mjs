@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { CFG } from '../src/config.js';
 import { mulberry32 } from '../src/sim/rng.js';
 import { makePiece } from '../src/sim/profile.js';
-import { freshGlass, stepGlass } from '../src/sim/glass.js';
+import { clamp, freshGlass, stepGlass } from '../src/sim/glass.js';
 
 function flatPiece(overrides = {}) {
   return {
@@ -84,4 +84,12 @@ test('tap disturbance while settling peaks near twenty four pixels for a 0.06 se
     peak = Math.max(peak, tap.r - base.r);
   }
   assert.ok(Math.abs(peak - 23.9) < 0.6, `peak ${peak}`);
+});
+
+test('clamp sanitizes NaN and non-finite inputs instead of propagating them', () => {
+  assert.equal(clamp(Number.NaN, CFG.RMIN, CFG.RMAX), CFG.RMIN);
+  assert.equal(clamp(Infinity, CFG.RMIN, CFG.RMAX), CFG.RMAX);
+  assert.equal(clamp(-Infinity, CFG.RMIN, CFG.RMAX), CFG.RMIN);
+  assert.equal(clamp(undefined, CFG.RMIN, CFG.RMAX), CFG.RMIN);
+  assert.equal(clamp(100, CFG.RMIN, CFG.RMAX), 100);
 });

@@ -86,6 +86,10 @@ function normalizeEdges(input) {
   return input === 'DOWN' || input === 'UP' ? [input] : [];
 }
 
+export function clearSimLevel(state) {
+  state.simLevel = false;
+}
+
 function applyEdges(state, edges) {
   const downs = [];
   let sawDown = false;
@@ -117,6 +121,11 @@ function updateBest(state, events) {
   }
 }
 
+function pushRecent(list, value, limit = 8) {
+  list.push(value);
+  if (list.length > limit) list.splice(0, list.length - limit);
+}
+
 function recordVessel(state, broken, breakKind = null) {
   const rings = state.rings.map((ring) => ({ s: ring.s, r: ring.r }));
   rings.push({ s: Math.min(state.piece.len, state.glass.s), r: state.glass.r });
@@ -139,10 +148,10 @@ function completePiece(state, events) {
   const score = pieceScore(state.rings, state.pieceBeadPoints);
   const masterwork = state.rings.length > 0 && share >= 0.8;
   const vessel = recordVessel(state, false);
-  state.pieces.push(vessel);
+  pushRecent(state.pieces, vessel);
   state.score += score;
   state.stats.piecesCompleted += 1;
-  state.completionTimes.push(state.runTime);
+  pushRecent(state.completionTimes, state.runTime);
   state.stats.completedByAct[state.piece.act] += 1;
   state.stats.beadMarks += state.piece.beads.length;
   state.mode = 'CRACKOFF';
@@ -169,7 +178,7 @@ function breakPiece(state, events) {
   state.stats.breaksByAct[state.piece.act] += 1;
   state.stats.beadMarks += state.piece.beads.length;
   state.breakKind = kind;
-  state.pieces.push(recordVessel(state, true, kind));
+  pushRecent(state.pieces, recordVessel(state, true, kind));
   state.mode = 'BREAK';
   state.gap = CFG.GAP;
   state.streak = 0;

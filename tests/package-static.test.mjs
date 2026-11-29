@@ -66,6 +66,8 @@ test('itch pack script excludes development files and rejects every production h
   for (const needle of ['bots\\.js', 'debug\\.js', 'debug-main\\.js', 'debug-e2e\\.html', 'edgeProvider', 'onRuntime', 'startAtZone', 'startAtAct', 'triggerHide', 'forceResults', 'debugController', 'roundRect', 'ctx\\.filter', 'createConicGradient', 'OffscreenCanvas', 'letterSpacing', 'fetch\\(', 'XMLHttpRequest', 'WebSocket']) {
     assert.ok(pack.includes(needle), `pack script missing ${needle}`);
   }
+  assert.ok(pack.includes('cp "$ROOT/LICENSE" "$STAGING/LICENSE"'), 'pack script does not stage LICENSE');
+  assert.ok(pack.includes('rm -f "$STAGING/src/sim/snapshot.js"'), 'pack script does not exclude the unreferenced snapshot module');
 });
 
 test('package verifier rejects developer files harness references external urls and validates imports and crcs', () => {
@@ -73,4 +75,6 @@ test('package verifier rejects developer files harness references external urls 
   for (const needle of ['bots\\.js', 'debug\\.js', 'debug-main\\.js', 'debug-e2e\\.html', 'edgeProvider', 'onRuntime', 'startAtZone', 'startAtAct', 'triggerHide', 'forceResults', 'debugController', 'ctx\\.filter', 'createConicGradient', 'OffscreenCanvas', 'letterSpacing', 'https?:\\/\\/', 'crcValid', 'namedImports', 'headCheck']) {
     assert.ok(verify.includes(needle), `package verifier missing ${needle}`);
   }
+  assert.ok(verify.includes("name === 'index.html' || name === 'LICENSE'"), 'package verifier does not require LICENSE');
+  assert.ok(verify.includes("name === 'src/sim/snapshot.js'"), 'package verifier does not exclude the unreferenced snapshot module');
 });

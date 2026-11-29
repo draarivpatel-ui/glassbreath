@@ -6,7 +6,14 @@ export function freshGlass(heat = 1) {
 }
 
 export function clamp(value, min, max) {
-  return Math.max(min, Math.min(max, value));
+  const safeMin = Number.isFinite(min) ? min : 0;
+  const safeMax = Number.isFinite(max) ? max : safeMin;
+  const lower = Math.min(safeMin, safeMax);
+  const upper = Math.max(safeMin, safeMax);
+  if (Number.isNaN(value)) return lower;
+  if (value === Infinity) return upper;
+  if (value === -Infinity || !Number.isFinite(value)) return lower;
+  return Math.max(lower, Math.min(upper, value));
 }
 
 export function stepGlass(piece, glass, hold, dt = CFG.DT) {

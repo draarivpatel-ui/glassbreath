@@ -249,13 +249,15 @@ export function runBotGame(kind, seed, options = {}) {
   const capSeconds = options.capSeconds ?? 600;
   const game = createGame({ seed, startP: options.startP ?? 0 });
   const bot = createBot(kind, seed);
+  const completionTimes = [];
   let level = false;
   const maxSteps = Math.ceil(capSeconds / CFG.DT);
   for (let i = 0; i < maxSteps; i += 1) {
     const next = bot.step(game.state);
     const edges = edgesForLevel(level, next);
     level = next;
-    game.step(edges);
+    const events = game.step(edges);
+    if (events.some((event) => event.type === 'crackoff')) completionTimes.push(game.state.runTime);
     if (game.state.mode === 'RESULTS' && game.state.resultsLock < CFG.RESULTS_LOCK - 0.1) break;
   }
   const state = game.state;
@@ -273,6 +275,7 @@ export function runBotGame(kind, seed, options = {}) {
     beadHits: state.stats.beadHits,
     beadMarks: state.stats.beadMarks,
     stats: JSON.parse(JSON.stringify(state.stats)),
+    completionTimes,
     ended: Boolean(gameover),
     state,
   };
@@ -295,7 +298,7 @@ export function runBotSet(kind, seeds = Array.from({ length: 40 }, (_, i) => 100
 
 export function summarizeRuns(runs) {
   const timedPieces = (seconds) => mean(runs.map((run) => (
-    (run.state.completionTimes ?? []).filter((time) => time <= seconds).length
+    (run.completionTimes ?? []).filter((time) => time <= seconds).length
   )));
   return {
     count: runs.length,
@@ -309,6 +312,6 @@ export function summarizeRuns(runs) {
     meanScore: mean(runs.map((run) => run.score)),
     medianScore: median(runs.map((run) => run.score)),
     threePieceShare: runs.filter((run) => run.pieces >= 3).length / Math.max(1, runs.length),
-    firstPieceMean: mean(runs.map((run) => (run.state.completionTimes?.[0] ?? Infinity))),
+    firstPieceMean: mean(runs.map((run) => (run.completionTimes?.[0] ?? Infinity))),
   };
 }
