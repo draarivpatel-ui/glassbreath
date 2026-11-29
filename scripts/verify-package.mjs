@@ -157,6 +157,45 @@ async function validatePackageContents(tempDir) {
   return { errors, files: files.length, localReferences, namedImports };
 }
 
+async function gitOutput(root, args, encoding = 'utf8') {
+  return execFileAsync('git', args, { cwd: root, encoding, maxBuffer: 32 * 1024 * 1024 });
+}
+
+function expectedProductionPaths(headFiles) {
+  return headFiles.filter((name) => {
+    if (name === 'index.html') return true;
+    if (/^engine\/[^/]+\.js$/.test(name)) return true;
+    if (!/^src\/.+\.js$/.test(name)) return false;
+    if (name.startsWith('src/dev/')) return false;
+    if (name === 'src/platform/debug.js' || name === 'src/platform/debug-main.js') return false;
+    return true;
+  }).sort();
+}
+
+async function validateZipAgainstHead(root, tempDir, archiveEntries, errors) {
+  let head = null;
+  try {
+    head = (await gitOutput(root, ['rev-parse', 'HEAD'])).stdout.trim();
+    const listed = await gitOutput(root, ['ls-tree', '-r', '--name-only', 'HEAD']);
+    const expected = expectedProductionPaths(listed.stdout.split('\n').filter(Boolean));
+    const actual = archiveEntries.filter((name) => !name.endsWith('/')).sort();
+    const missing = expected.filter((name) => !actual.includes(name));
+    const extra = actual.filter((name) => !expected.includes(name));
+    if (missing.length) errors.push(`zip missing HEAD files: ${missing.join(', ')}`);
+    if (extra.length) errors.push(`zip has files outside production HEAD set: ${extra.join(', ')}`);
+    for (const name of expected) {
+      if (!actual.includes(name)) continue;
+      const headBytes = (await gitOutput(root, ['show', `HEAD:${name}`], 'buffer')).stdout;
+      const zipBytes = await fs.readFile(path.join(tempDir, name));
+      if (!headBytes.equals(zipBytes)) errors.push(`zip content differs from HEAD: ${name}`);
+    }
+    return { checked: true, head, expectedFiles: expected.length };
+  } catch (error) {
+    errors.push(`could not verify zip file-for-file against HEAD: ${error instanceof Error ? error.message : String(error)}`);
+    return { checked: false, head, expectedFiles: 0 };
+  }
+}
+
 export async function verifyPackage(options = {}) {
   const root = options.root ?? path.resolve(fileURLToPath(new URL('..', import.meta.url)));
   const zipPath = options.zipPath ?? path.join(root, 'dist', 'glassbreath-itch.zip');
@@ -186,6 +225,7 @@ export async function verifyPackage(options = {}) {
     await execFileAsync('unzip', ['-q', zipPath, '-d', tempDir]);
     const content = await validatePackageContents(tempDir);
     errors.push(...content.errors);
+    const headCheck = await validateZipAgainstHead(root, tempDir, archiveEntries, errors);
 
     const indexStat = await fs.stat(path.join(tempDir, 'index.html')).catch(() => null);
     if (!indexStat?.isFile()) {
@@ -211,6 +251,7 @@ export async function verifyPackage(options = {}) {
       localReferences: content.localReferences,
       namedImports: content.namedImports,
       crcValid,
+      headCheck,
     };
   } catch (error) {
     return { ok: false, errors: [error instanceof Error ? error.message : String(error)], zipPath };
@@ -222,7 +263,7 @@ export async function verifyPackage(options = {}) {
 
 async function main() {
   const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-  const report = await verifyPackage({ root, screenshotPath: path.join(root, 'shots', 'package-smoke.png') });
+  const report = await verifyPackage({ root, screenshotPath: path.join(os.tmpdir(), 'glassbreath-package-smoke.png') });
   console.log(JSON.stringify(report, null, 2));
   if (!report.ok) process.exitCode = 1;
 }

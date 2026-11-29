@@ -8,7 +8,7 @@ import { createRenderer } from '../render/renderer.js';
 import { createSynth } from '../audio/synth.js';
 import { createAudioRouter } from '../audio/router.js';
 import { installVisibilityPause } from './visibility.js';
-import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause } from './controls.js';
+import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause, resumeOnFinalCatchupStep } from './controls.js';
 import { createBot } from '../dev/bots.js';
 import { createDebugController } from './debug.js';
 
@@ -121,7 +121,7 @@ async function bootDebug() {
   }
   installVisibilityPause({ onHide: pauseGame });
 
-  function update() {
+  function update(dt, stepIndex, frameResult) {
     if (bot) {
       const next = bot.step(game.state);
       if (next !== botLevel) {
@@ -134,6 +134,7 @@ async function bootDebug() {
     if (paused) {
       discardStalePauseUps(latch);
       if (latch.peek() !== 'DOWN') return;
+      if (!resumeOnFinalCatchupStep(stepIndex, frameResult)) return;
       resumeGame();
     }
     const edges = latch.consumeAll();

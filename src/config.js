@@ -23,6 +23,8 @@ export const CFG = Object.freeze({
   BEAD_WIN: 0.070,
   BEAD_PERFECT: 0.035,
   BEAD_RELEASE_MIN: 0.10,
+  BEAD_MASH_MAX: 7,
+  BEAD_MASH_WINDOW: 1,
   HEARTS: 3,
   HEAD_Y: 760,
   LOOK_PX: 520,

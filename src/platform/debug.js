@@ -1,5 +1,5 @@
 import { summarizeState } from '../sim/game.js';
-import { jawAt } from '../sim/profile.js';
+import { jawAt, target } from '../sim/profile.js';
 import { drawBreathIcon, drawFlameIcon, drawHeartVessel, drawPauseIcon, drawReplayIcon, drawSpeaker, drawStrokeText } from '../render/glyphs.js';
 import { PALETTE } from '../render/palette.js';
 import { drawRoundedRectPath } from '../render/path.js';
@@ -63,8 +63,21 @@ export function createDebugController({ game, audio, renderer, pauseGame, resume
     jaw: () => jawAt(game.state.piece, game.state.glass.s),
     beads: () => game.state.beads.map((bead) => ({ ...bead })),
     jumpToBead: () => {
-      const bead = game.state.beads.find((item) => !item.hit);
-      if (bead) game.state.glass.s = Math.max(0, bead.s - 8);
+      const bead = game.state.beads.find((item) => !item.hit && item.s > game.state.glass.s + 20)
+        || game.state.beads.find((item) => !item.hit);
+      if (bead) {
+        game.state.glass.s = Math.max(0, bead.s - game.state.piece.S * 0.03);
+        game.state.glass.r = target(game.state.piece, game.state.glass.s);
+        game.state.glass.v = 0;
+        game.state.releasedFor = 999;
+        game.state.downTimes.length = 0;
+        game.state.rings = [];
+        for (let ringS = 0; ringS <= game.state.glass.s; ringS += 8) {
+          const ringTarget = target(game.state.piece, ringS);
+          game.state.rings.push({ s: ringS, r: ringTarget, target: ringTarget, d: 0, band: 'perfect', value: 1, streak: 0 });
+        }
+        game.state.nextRing = Math.floor(game.state.glass.s / 8) * 8 + 8;
+      }
       return Boolean(bead);
     },
     jumpToJaw: () => {
@@ -74,7 +87,13 @@ export function createDebugController({ game, audio, renderer, pauseGame, resume
         const start = knots[i - 1].s - 8;
         if (start > game.state.glass.s || (game.state.glass.s >= start && game.state.glass.s <= knots[i].s + 8)) {
           game.state.glass.s = Math.max(0, start + 4);
-          game.state.glass.r = Math.max(game.state.glass.r, knots[i].r + 42);
+          game.state.glass.r = target(game.state.piece, game.state.glass.s) + 24;
+          game.state.glass.v = 0;
+          game.state.rings = [];
+          for (let ringS = 0; ringS <= game.state.glass.s; ringS += 8) {
+            const ringTarget = target(game.state.piece, ringS);
+            game.state.rings.push({ s: ringS, r: ringTarget, target: ringTarget, d: 0, band: 'perfect', value: 1, streak: 0 });
+          }
           return true;
         }
       }

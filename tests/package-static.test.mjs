@@ -67,7 +67,7 @@ test('itch pack script excludes development files and rejects every production h
 
 test('package verifier rejects developer files harness references external urls and validates imports and crcs', () => {
   const verify = fs.readFileSync(path.join(root, 'scripts/verify-package.mjs'), 'utf8');
-  for (const needle of ['bots\\.js', 'debug\\.js', 'debug-main\\.js', 'debug-e2e\\.html', 'edgeProvider', 'onRuntime', 'startAtZone', 'startAtAct', 'triggerHide', 'forceResults', 'debugController', 'https?:\\/\\/', 'crcValid', 'namedImports']) {
+  for (const needle of ['bots\\.js', 'debug\\.js', 'debug-main\\.js', 'debug-e2e\\.html', 'edgeProvider', 'onRuntime', 'startAtZone', 'startAtAct', 'triggerHide', 'forceResults', 'debugController', 'https?:\\/\\/', 'crcValid', 'namedImports', 'headCheck']) {
     assert.ok(verify.includes(needle), `package verifier missing ${needle}`);
   }
 });

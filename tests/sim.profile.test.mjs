@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../src/config.js';
 import { mulberry32 } from '../src/sim/rng.js';
-import { actFor, jawAt, jawSegments, makePiece, maxSegmentSlope, speedFor, target, toleranceFor } from '../src/sim/profile.js';
+import { actFor, descentRateNear, jawAt, jawSegments, makePiece, maxSegmentSlope, speedFor, target, toleranceFor } from '../src/sim/profile.js';
 
 test('same seed produces byte identical knots and beads', () => {
   const a = makePiece(7, mulberry32(1000));
@@ -10,7 +10,7 @@ test('same seed produces byte identical knots and beads', () => {
   assert.deepEqual(a, b);
 });
 
-test('act speed and tolerance tables match the design ramp', () => {
+test('act speed and tuned tolerance tables match the shipping ramp', () => {
   assert.equal(actFor(0), 1);
   assert.equal(actFor(2), 1);
   assert.equal(actFor(3), 2);
@@ -26,7 +26,9 @@ test('act speed and tolerance tables match the design ramp', () => {
   assert.equal(toleranceFor(3), 72);
   assert.equal(toleranceFor(5), 72);
   assert.equal(toleranceFor(6), 54);
-  assert.equal(toleranceFor(15), 30);
+  assert.equal(toleranceFor(15), 27);
+  assert.equal(toleranceFor(18), 18);
+  assert.equal(toleranceFor(22), 12);
 });
 
 test('profile cosine interpolation hits knot endpoints and stays inside canvas radii', () => {
@@ -42,10 +44,20 @@ test('profile cosine interpolation hits knot endpoints and stays inside canvas r
 test('generated slopes respect blow settle and squeeze reachability caps', () => {
   for (let p = 0; p < 25; p += 1) {
     const piece = makePiece(p, mulberry32(1000));
-    const upCap = Math.min([.45,.55,.60,.65,.75][piece.act - 1], 0.8 * (CFG.A * 0.8 / CFG.DAMP) / piece.S);
-    const dnCap = Math.min([.40,.45,.50,.55,.60][piece.act - 1], 0.8 * (CFG.B / CFG.DAMP) / piece.S);
-    const pinchCap = 0.7 * (CFG.PINCH / CFG.JAW_DAMP) / piece.S;
+    const blowTerminal = (1 - CFG.DAMP * CFG.DT) * (CFG.A * 0.8 / CFG.DAMP);
+    const settleTerminal = (1 - CFG.DAMP * CFG.DT) * (CFG.B / CFG.DAMP);
+    const pinchTerminal = (1 - CFG.JAW_DAMP * CFG.DT) * (CFG.PINCH / CFG.JAW_DAMP);
+    const upCap = Math.min([.45,.55,.60,.65,.75][piece.act - 1], 0.8 * blowTerminal / piece.S);
+    const dnCap = Math.min([.40,.45,.50,.55,.60][piece.act - 1], 0.8 * settleTerminal / piece.S);
+    const pinchCap = 0.7 * pinchTerminal / piece.S;
     assert.ok(maxSegmentSlope(piece) <= Math.max(upCap, dnCap, pinchCap) + 1e-9, `p ${p}`);
+    for (let i = 1; i < piece.knots.length; i += 1) {
+      const a = piece.knots[i - 1];
+      const b = piece.knots[i];
+      const slope = (Math.PI / 2) * Math.abs(b.r - a.r) / Math.max(1e-9, b.s - a.s);
+      const cap = b.r >= a.r ? upCap : (b.jaw ? pinchCap : dnCap);
+      assert.ok(slope <= cap + 1e-9, `p ${p} segment ${i} slope ${slope} cap ${cap}`);
+    }
   }
 });
 
@@ -60,6 +72,15 @@ test('beads are spaced away from each other and jaw segments', () => {
       for (const jaw of jaws) {
         assert.ok(piece.beads[i].s < jaw.start - 40 || piece.beads[i].s > jaw.end + 40);
       }
+    }
+  }
+});
+
+test('act five beads avoid descents too steep for a safe tap', () => {
+  for (let p = 12; p < 30; p += 1) {
+    const piece = makePiece(p, mulberry32(1000 + p));
+    for (const bead of piece.beads) {
+      assert.ok(descentRateNear(piece.knots, piece.S, bead.s) <= 50 + 1e-9, `p ${p} bead ${bead.s}`);
     }
   }
 });

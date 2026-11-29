@@ -22,5 +22,5 @@ export function perfectShare(rings) {
 }
 
 export function pieceScore(rings, beadPoints) {
-  return Math.round(70 + 30 * pieceQuality(rings)) + beadPoints;
+  return Math.round(60 + 40 * pieceQuality(rings)) + beadPoints;
 }

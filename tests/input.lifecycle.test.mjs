@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInputManager } from '../engine/input.js';
 import { createButtonLatch } from '../src/sim/button.js';
-import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause } from '../src/platform/controls.js';
+import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause, resumeOnFinalCatchupStep } from '../src/platform/controls.js';
 
 function createTarget() {
   const listeners = new Map();
@@ -247,4 +247,11 @@ test('only Space Enter ArrowUp and KeyM are live keyboard bindings', () => {
   assert.equal(latch.consume(), 'DOWN');
   assert.equal(latch.consume(), 'UP');
   assert.equal(mute.count, 1);
+});
+
+test('paused catchup frames resume only on the final queued sim step', () => {
+  assert.equal(resumeOnFinalCatchupStep(0, { steps: 15 }), false);
+  assert.equal(resumeOnFinalCatchupStep(13, { steps: 15 }), false);
+  assert.equal(resumeOnFinalCatchupStep(14, { steps: 15 }), true);
+  assert.equal(resumeOnFinalCatchupStep(0, undefined), true);
 });

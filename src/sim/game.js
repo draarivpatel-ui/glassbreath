@@ -34,6 +34,7 @@ function createRunState({ seed, runIndex = 0, bestScore = 0, startP = 0 } = {}) 
     runTime: 0,
     simLevel: false,
     releasedFor: 999,
+    downTimes: [],
     p: startP,
     piece,
     nextPiece,
@@ -90,7 +91,11 @@ function applyEdges(state, edges) {
   let sawDown = false;
   for (const edge of edges) {
     if (edge === 'DOWN') {
-      downs.push({ releasedFor: state.releasedFor });
+      downs.push({ releasedFor: state.releasedFor, at: state.time });
+      if (state.mode === 'FORM') {
+        while (state.downTimes.length && state.downTimes[0] <= state.time - CFG.BEAD_MASH_WINDOW) state.downTimes.shift();
+        state.downTimes.push(state.time);
+      }
       state.simLevel = true;
       sawDown = true;
     } else if (edge === 'UP') {
@@ -198,6 +203,7 @@ function attemptBead(state, downInfo, events) {
   if (state.mode !== 'FORM') return;
   if (jawAt(state.piece, state.glass.s)) return;
   if (downInfo.releasedFor + 1e-9 < CFG.BEAD_RELEASE_MIN) return;
+  if (state.downTimes.length > CFG.BEAD_MASH_MAX) return;
   let chosen = null;
   for (const bead of state.beads) {
     if (bead.hit) continue;

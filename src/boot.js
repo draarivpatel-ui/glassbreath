@@ -9,7 +9,7 @@ import { createSynth } from './audio/synth.js';
 import { createAudioRouter } from './audio/router.js';
 import { readBest, writeBest } from './platform/storage.js';
 import { installVisibilityPause } from './platform/visibility.js';
-import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause } from './platform/controls.js';
+import { actionForPointer, discardStalePauseUps, drainInputEdges, mapClientPointToLogical, resetInputForPause, resumeOnFinalCatchupStep } from './platform/controls.js';
 
 const GAME_BINDINGS = Object.freeze({
   ArrowLeft: null,
@@ -100,11 +100,12 @@ export async function bootGame() {
     }
   }
 
-  function update() {
+  function update(dt, stepIndex, frameResult) {
     latchInput();
     if (paused) {
       discardStalePauseUps(latch);
       if (latch.peek() !== 'DOWN') return;
+      if (!resumeOnFinalCatchupStep(stepIndex, frameResult)) return;
       resumeGame();
     }
 

@@ -140,6 +140,8 @@ export function createBot(kind = 'expert', seed = 1000) {
       }
       if (tapReleaseSteps > 0) {
         tapReleaseSteps -= 1;
+        command = false;
+        lastSwitch = stepIndex;
         stepIndex += 1;
         return false;
       }
@@ -161,8 +163,10 @@ export function createBot(kind = 'expert', seed = 1000) {
           if (plan.done || !plan.attempt) continue;
           if (state.glass.s >= plan.triggerS) {
             plan.done = true;
-            if (!command && tapPressSteps === 0 && tapReleaseSteps === 0) {
+            if (!command && tapPressSteps === 0 && tapReleaseSteps === 0 && stepIndex - lastSwitch >= dwellSteps) {
               tapPressSteps = Math.max(1, Math.round(0.08 / CFG.DT));
+              command = true;
+              lastSwitch = stepIndex;
             }
           }
         }

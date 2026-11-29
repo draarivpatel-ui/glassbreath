@@ -12,11 +12,26 @@ export function toleranceFor(p) {
   if (p === 0) return 96;
   if (p === 1) return 84;
   if (p >= 3 && p <= 5) return 72;
-  return Math.max(30, 72 - 3 * p);
+  return Math.max(12, 72 - 3 * p);
 }
 
 export function lookaheadSecondsFor(p) {
   return CFG.LOOK_PX / speedFor(p);
+}
+
+export function descentRateNear(knots, speed, pos) {
+  const start = pos - 12;
+  const end = pos + speed * 0.25;
+  let worst = 0;
+  for (let i = 1; i < knots.length; i += 1) {
+    const a = knots[i - 1];
+    const b = knots[i];
+    if (b.s < start || a.s > end) continue;
+    const drop = a.r - b.r;
+    if (drop <= 0) continue;
+    worst = Math.max(worst, (Math.PI / 2) * drop / Math.max(1e-9, b.s - a.s) * speed);
+  }
+  return worst;
 }
 
 export function makePiece(p, random) {
@@ -24,9 +39,12 @@ export function makePiece(p, random) {
   const S = speedFor(p);
   const upCapValues = [0.45, 0.55, 0.60, 0.65, 0.75];
   const dnCapValues = [0.40, 0.45, 0.50, 0.55, 0.60];
-  const upCap = Math.min(upCapValues[act - 1], 0.8 * (CFG.A * 0.8 / CFG.DAMP) / S);
-  const dnCap = Math.min(dnCapValues[act - 1], 0.8 * (CFG.B / CFG.DAMP) / S);
-  const pinchCap = 0.7 * (CFG.PINCH / CFG.JAW_DAMP) / S;
+  const blowTerminal = (1 - CFG.DAMP * CFG.DT) * (CFG.A * 0.8 / CFG.DAMP);
+  const settleTerminal = (1 - CFG.DAMP * CFG.DT) * (CFG.B / CFG.DAMP);
+  const pinchTerminal = (1 - CFG.JAW_DAMP * CFG.DT) * (CFG.PINCH / CFG.JAW_DAMP);
+  const upCap = Math.min(upCapValues[act - 1], 0.8 * blowTerminal / S);
+  const dnCap = Math.min(dnCapValues[act - 1], 0.8 * settleTerminal / S);
+  const pinchCap = 0.7 * pinchTerminal / S;
   const knots = [{ s: 0, r: CFG.R0, jaw: false }];
   let s = 0;
   let r = CFG.R0;
@@ -65,7 +83,8 @@ export function makePiece(p, random) {
         const prev = knots[index - 1];
         return bs >= prev.s - 8 - 40 && bs <= knot.s + 8 + 40;
       });
-      if (!tooClose && !nearJaw) beads.push({ s: bs });
+      const riskyDescent = act === 5 && descentRateNear(knots, S, bs) > 50;
+      if (!tooClose && !nearJaw && !riskyDescent) beads.push({ s: bs });
     }
     beads.sort((a, b) => a.s - b.s);
   }

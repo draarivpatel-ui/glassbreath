@@ -167,7 +167,7 @@ async function runE2E(options = {}) {
     await navigate('?seed=7', { width: 720, height: 1280, deviceScaleFactor: 1, mobile: true });
     await touch(cdp, 'touchStart', 360, 640);
     await waitFor(cdp, `window.__GB__.state().mode === 'FORM'`, 1500, 'touch start form');
-    await delay(450);
+    await delay(950);
     const blowing = await evaluate(cdp, `({ r: window.__GB__.state().r, mode: window.__GB__.state().mode, audio: window.__GB__.audioState() })`);
     report.checks.blowing = blowing;
     if (!(blowing.r > 40)) errors.push('first press did not swell the gather');
@@ -185,38 +185,46 @@ async function runE2E(options = {}) {
     }
 
     mark('pause test');
-    await evaluate(cdp, 'window.__GB__.forceHide()');
-    await delay(120);
+    await evaluate(cdp, `Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }), document.dispatchEvent(new Event('visibilitychange')), true`);
+    await waitFor(cdp, 'window.__GB__.pauseInfo().paused', 1200, 'visibility hidden pause');
     const frozenStep = await evaluate(cdp, 'window.__GB__.state().step');
+    const frozenRun = await evaluate(cdp, 'window.__GB__.state().runTime');
     await delay(420);
     const frozenStep2 = await evaluate(cdp, 'window.__GB__.state().step');
-    report.checks.pause = { frozenStep, frozenStep2, paused: await evaluate(cdp, 'window.__GB__.pauseInfo().paused') };
-    if (!report.checks.pause.paused || frozenStep !== frozenStep2) errors.push('visibility pause did not freeze the sim');
-    await key(cdp, 'keyDown', 'Space', ' ');
-    await delay(80);
-    await key(cdp, 'keyUp', 'Space', ' ');
+    const hiddenRun = await evaluate(cdp, 'window.__GB__.state().runTime');
+    report.checks.pause = { frozenStep, frozenStep2, frozenRun, hiddenRun, paused: await evaluate(cdp, 'window.__GB__.pauseInfo().paused') };
+    if (!report.checks.pause.paused || frozenStep !== frozenStep2 || hiddenRun !== frozenRun) errors.push('visibility pause did not freeze the sim');
+    await evaluate(cdp, `Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }), document.dispatchEvent(new Event('visibilitychange')), true`);
+    await touch(cdp, 'touchStart', 360, 640);
+    await delay(50);
+    await touch(cdp, 'touchEnd', 360, 640);
     await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true }).catch(() => {});
     await delay(240);
-    if (await evaluate(cdp, 'window.__GB__.pauseInfo().paused')) {
-      await evaluate(cdp, 'window.__GB__.resume()');
-      await delay(160);
-    }
-    if (await evaluate(cdp, 'window.__GB__.pauseInfo().paused')) errors.push('pause did not clear before the next scene');
+    const resumedRun = await evaluate(cdp, 'window.__GB__.state().runTime');
+    report.checks.pauseResumed = !(await evaluate(cdp, 'window.__GB__.pauseInfo().paused')) && resumedRun > hiddenRun;
+    if (!report.checks.pauseResumed) errors.push('fresh physical input did not resume from pause');
 
     mark('act two');
     await navigate('?seed=9&startAtAct=2&bot=expert');
     try {
       await waitFor(cdp, `window.__GB__.state().mode === 'FORM' && window.__GB__.state().act === 2`, 6000, 'act two form');
+      await evaluate(cdp, `window.__GB__.bot('off')`);
+      await delay(140);
+      await evaluate(cdp, 'window.__GB__.forceHide()');
       await evaluate(cdp, 'window.__GB__.jumpToBead()');
     } catch (error) {
       report.checks.actTwoDebug = await evaluate(cdp, `({ search: location.search, harness: window.__jamHarnessStatus?.(), state: window.__GB__?.state?.() })`);
       throw error;
     }
+    await touch(cdp, 'touchStart', 360, 640);
+    await delay(45);
+    await touch(cdp, 'touchEnd', 360, 640);
     try {
-      await waitFor(cdp, `window.__GB__.events().some(e => e.type === 'bead')`, 9000, 'bead fuse');
+      await waitFor(cdp, `window.__GB__.events().some(e => e.type === 'bead')`, 1500, 'bead fuse');
       report.checks.beadFused = true;
     } catch (_) {
       report.checks.beadFused = false;
+      errors.push('timed bead tap did not fuse a bead');
     }
     await delay(500);
     await capture(cdp, path.join(outDir, '03-act2-bead-and-shelf.png'));

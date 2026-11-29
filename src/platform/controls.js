@@ -50,3 +50,7 @@ export function discardStalePauseUps(latch) {
   }
   return discarded;
 }
+
+export function resumeOnFinalCatchupStep(stepIndex, frameResult) {
+  return stepIndex + 1 >= (frameResult?.steps ?? 1);
+}

@@ -143,6 +143,19 @@ test('anti-mash release dwell blocks rapid spam but allows a deliberate repress'
   assert.equal(events.some((event) => event.type === 'bead'), true);
 });
 
+test('a one tick press with six released ticks cannot farm every bead', () => {
+  const game = startedGame({ startP: 3 });
+  installPiece(game.state, flatPiece({ act: 1, len: 5000 }), Array.from({ length: 8 }, (_, i) => ({ s: 100 + i * (8 / 60) * 100 })));
+  game.state.glass.s = 100;
+  game.state.releasedFor = 999;
+  for (let cycle = 0; cycle < 24; cycle += 1) {
+    game.step(['DOWN']);
+    game.step(['UP']);
+    for (let i = 0; i < 6; i += 1) game.step([]);
+  }
+  assert.equal(game.state.pieceBeadHits, 7, `spam rhythm fused ${game.state.pieceBeadHits} beads`);
+});
+
 test('presses inside jaws and during the crackoff gap never fuse beads', () => {
   const game = startedGame({ startP: 9 });
   installPiece(game.state, flatPiece({ act: 4, jaw: true }), [{ s: 500 }]);
