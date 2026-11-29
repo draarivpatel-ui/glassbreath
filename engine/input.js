@@ -149,12 +149,20 @@ export function createInputManager(options = {}) {
     return key.length === 1 ? key.toLowerCase() : key;
   }
 
+  function fallbackCodeForKey(key) {
+    return key === ' ' || key === 'Spacebar' ? 'Space' : null;
+  }
+
   function actionForKeyEvent(event) {
     if (typeof event.code === 'string' && event.code) {
       return bindings[event.code] ?? null;
     }
     if (typeof event.key !== 'string' || !event.key) {
       return null;
+    }
+    const fallbackCode = fallbackCodeForKey(event.key);
+    if (fallbackCode) {
+      return bindings[fallbackCode] ?? null;
     }
     const stableKey = stableKeyValue(event.key);
     return bindings[event.key] ?? bindings[stableKey] ?? null;
@@ -165,7 +173,7 @@ export function createInputManager(options = {}) {
       return `code:${event.code}`;
     }
     if (typeof event.key === 'string' && event.key) {
-      return `key:${stableKeyValue(event.key)}`;
+      return `key:${fallbackCodeForKey(event.key) ?? stableKeyValue(event.key)}`;
     }
     return null;
   }
@@ -300,6 +308,10 @@ export function createInputManager(options = {}) {
     return pointerTypeForEvent(event) !== 'touch' && mouseButtonForOwnership(event) !== 0;
   }
 
+  function primaryButtonReleased(event) {
+    return event.buttons === 0 || (typeof event.buttons === 'number' && (event.buttons & 1) === 0);
+  }
+
   function admissiblePointerIdsForDown(event) {
     const pointerIds = pointerIdsForEvent(event);
     if (!isTouchLikeEvent(event)) {
@@ -332,7 +344,7 @@ export function createInputManager(options = {}) {
 
   function admissiblePointerIdsForUp(event) {
     const pointerIds = pointerIdsForEvent(event);
-    const rejected = rejectedBeforeOwnership(event);
+    const rejected = !primaryButtonReleased(event) && rejectedBeforeOwnership(event);
     if (!isTouchLikeEvent(event)) {
       return rejected ? [] : pointerIds;
     }
@@ -456,10 +468,11 @@ export function createInputManager(options = {}) {
       return;
     }
     const types = usePointerEvents
-      ? ['pointerup', 'pointercancel']
-      : ['mouseup', 'touchend', 'touchcancel'];
+      ? ['pointermove', 'pointerup', 'pointercancel']
+      : ['mousemove', 'mouseup', 'touchend', 'touchcancel'];
     for (const type of types) {
-      const remove = listen(target, type, pointerUp, { passive: false });
+      const isMove = type === 'pointermove' || type === 'mousemove';
+      const remove = listen(target, type, isMove ? pointerMove : pointerUp, { passive: isMove });
       if (remove) {
         fallbackRemovers.push(remove);
       }
@@ -495,6 +508,15 @@ export function createInputManager(options = {}) {
         continue;
       }
       const point = pointFromEvent(event, pointerId);
+      let action = null;
+      let actionResolved = false;
+      if (point && typeof pointerAction === 'function') {
+        action = pointerAction(point, event, pointerId) ?? null;
+        actionResolved = true;
+      }
+      if (actionResolved && action === null) {
+        continue;
+      }
       const interaction = {
         id: pointerId,
         x: point?.x ?? pointer.x,
@@ -502,14 +524,11 @@ export function createInputManager(options = {}) {
         startX: point?.x ?? pointer.x,
         startY: point?.y ?? pointer.y,
         type: pointerTypeForEvent(event),
-        action: null,
+        action,
         owner: `pointer-owner:${pointerId}`,
         capturePointerId: null,
         captureTarget: null,
       };
-      if (point && typeof pointerAction === 'function') {
-        interaction.action = pointerAction(point, event, pointerId) ?? null;
-      }
       activePointers.set(pointerId, interaction);
       capturePointer(event, interaction);
       if (!interaction.captureTarget) {

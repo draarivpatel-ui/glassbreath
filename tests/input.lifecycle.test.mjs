@@ -8,6 +8,9 @@ function createTarget() {
   const listeners = new Map();
   return {
     ownerDocument: null,
+    captureThrows: false,
+    captureCalls: [],
+    releaseCalls: [],
     addEventListener(type, handler) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type).add(handler);
@@ -25,14 +28,21 @@ function createTarget() {
       for (const handler of [...(listeners.get(type) ?? [])]) handler(wrapped);
       return wrapped;
     },
-    setPointerCapture() {},
-    releasePointerCapture() {},
+    setPointerCapture(pointerId) {
+      this.captureCalls.push(pointerId);
+      if (this.captureThrows) throw new Error('capture failed');
+    },
+    releasePointerCapture(pointerId) {
+      this.releaseCalls.push(pointerId);
+    },
   };
 }
 
 function createHarness(options = {}) {
   const keyboardTarget = createTarget();
   const pointerTarget = createTarget();
+  const windowTarget = createTarget();
+  pointerTarget.ownerDocument = { defaultView: windowTarget };
   const input = createInputManager({
     keyboardTarget,
     pointerTarget,
@@ -44,7 +54,7 @@ function createHarness(options = {}) {
   const latch = createButtonLatch();
   const mute = { count: 0 };
   const drain = () => drainInputEdges(input, latch, () => { mute.count += 1; });
-  return { keyboardTarget, pointerTarget, input, latch, mute, drain };
+  return { keyboardTarget, pointerTarget, windowTarget, input, latch, mute, drain };
 }
 
 function keyDown(target, code = 'Space', key = ' ') {
@@ -168,6 +178,28 @@ test('letterbox pointer presses emit neither mute nor breath input', () => {
   assert.equal(latch.length, 0);
 });
 
+test('a letterbox pointerdown is neither tracked nor captured beside an active gameplay pointer', () => {
+  const { pointerTarget, input, latch, drain } = createHarness();
+  mouseDown(pointerTarget, -24, 640, 0);
+  assert.equal(input.snapshot().activePointers, 0);
+  assert.deepEqual(pointerTarget.captureCalls, []);
+
+  pointerDown(pointerTarget, 25, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(input.snapshot().activePointers, 1);
+  assert.deepEqual(pointerTarget.captureCalls, [25]);
+
+  mouseUp(pointerTarget, -24, 640, 0);
+  assert.equal(input.snapshot().activePointers, 1);
+  pointerUp(pointerTarget, 25, 360, 640);
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+  assert.equal(input.snapshot().activePointers, 0);
+  assert.deepEqual(pointerTarget.captureCalls, [25]);
+});
+
 test('exact right and bottom canvas edges emit neither mute nor breath input', () => {
   const rect = { left: 320, right: 680, top: 0, bottom: 640 };
   const scale = 0.5;
@@ -288,6 +320,25 @@ test('NumpadEnter is rejected even when its key value is Enter', () => {
   assert.equal(latch.consume(), null);
 });
 
+test('empty keyboard codes use the Space key fallback while NumpadEnter stays rejected', () => {
+  const { keyboardTarget, latch, drain } = createHarness();
+  keyDown(keyboardTarget, '', ' ');
+  keyUp(keyboardTarget, '', ' ');
+  keyDown(keyboardTarget, '', 'Spacebar');
+  keyUp(keyboardTarget, '', 'Spacebar');
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+
+  keyDown(keyboardTarget, 'NumpadEnter', 'Enter');
+  keyUp(keyboardTarget, 'NumpadEnter', 'Enter');
+  drain();
+  assert.equal(latch.length, 0);
+});
+
 test('secondary and middle mouse clicks cannot start play or toggle mute', () => {
   const { pointerTarget, latch, mute, drain } = createHarness();
   for (const button of [1, 2]) {
@@ -385,6 +436,38 @@ test('left release during a left right mouse chord releases play on pointermove'
   mouseUp(pointerTarget, 360, 640, 2);
   drain();
   assert.equal(latch.length, 0);
+});
+
+test('window pointermove releases play when capture fails and the primary bit clears outside the stage', () => {
+  const { pointerTarget, windowTarget, input, latch, drain } = createHarness();
+  pointerTarget.captureThrows = true;
+  mouseDown(pointerTarget, 360, 640, 0);
+  drain();
+  assert.equal(latch.consume(), 'DOWN');
+  assert.equal(input.snapshot().activePointers, 1);
+
+  windowTarget.dispatch('pointermove', { type: 'pointermove', pointerId: 90, clientX: -40, clientY: 640, pointerType: 'mouse', button: -1, buttons: 2, isPrimary: true });
+  drain();
+  assert.equal(latch.consume(), 'UP');
+  assert.equal(latch.consume(), null);
+  assert.equal(input.snapshot().activePointers, 0);
+});
+
+test('window terminal pointer events accept a tracked final chord release with button two and zero buttons', () => {
+  for (const type of ['pointerup', 'pointercancel']) {
+    const { pointerTarget, windowTarget, input, latch, drain } = createHarness();
+    pointerTarget.captureThrows = true;
+    mouseDown(pointerTarget, 360, 640, 0);
+    drain();
+    assert.equal(latch.consume(), 'DOWN');
+    assert.equal(input.snapshot().activePointers, 1);
+
+    windowTarget.dispatch(type, { type, pointerId: 90, clientX: -40, clientY: 640, pointerType: 'mouse', button: 2, buttons: 0, isPrimary: true });
+    drain();
+    assert.equal(latch.consume(), 'UP');
+    assert.equal(latch.consume(), null);
+    assert.equal(input.snapshot().activePointers, 0);
+  }
 });
 
 test('a second simultaneous touch cannot tap mute or prolong a hold', () => {
