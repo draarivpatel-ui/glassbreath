@@ -3,6 +3,8 @@ import { jawAt, target } from '../sim/profile.js';
 import { drawBreathIcon, drawFlameIcon, drawHeartVessel, drawPauseIcon, drawReplayIcon, drawSpeaker, drawStrokeText } from '../render/glyphs.js';
 import { PALETTE } from '../render/palette.js';
 import { drawRoundedRectPath } from '../render/path.js';
+import { resultsStatLayout } from '../render/cards.js';
+import { showCoverOverlay } from '../dev/cover.js';
 
 export function createDebugController({ game, audio, renderer, pauseGame, resumeGame, pausedRef, setBot }) {
   function forceResults() {
@@ -61,6 +63,10 @@ export function createDebugController({ game, audio, renderer, pauseGame, resume
     forceResults,
     bot: (kind) => setBot(kind),
     jaw: () => jawAt(game.state.piece, game.state.glass.s),
+    fit: () => Math.abs(game.state.glass.r - target(game.state.piece, Math.min(game.state.glass.s, game.state.piece.len))),
+    target: () => target(game.state.piece, Math.min(game.state.glass.s, game.state.piece.len)),
+    resultsStats: () => resultsStatLayout(game.state),
+    cover: () => showCoverOverlay(),
     beads: () => game.state.beads.map((bead) => ({ ...bead })),
     jumpToBead: () => {
       const bead = game.state.beads.find((item) => !item.hit && item.s > game.state.glass.s + 20)
@@ -94,6 +100,7 @@ export function createDebugController({ game, audio, renderer, pauseGame, resume
             const ringTarget = target(game.state.piece, ringS);
             game.state.rings.push({ s: ringS, r: ringTarget, target: ringTarget, d: 0, band: 'perfect', value: 1, streak: 0 });
           }
+          game.state.nextRing = Math.floor(game.state.glass.s / 8) * 8 + 8;
           return true;
         }
       }

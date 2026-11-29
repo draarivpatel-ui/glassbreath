@@ -1,5 +1,5 @@
 import { CFG } from '../config.js';
-import { PALETTE, rgba, actColor } from './palette.js';
+import { PALETTE, rgba } from './palette.js';
 
 export function createStudioCache() {
   if (typeof document === 'undefined') return null;
@@ -45,6 +45,16 @@ function drawFurnace(ctx, time, act) {
   ctx.fillRect(0, 760, CFG.W, 520);
 
   ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const column = ctx.createLinearGradient(0, 760, 0, 1200);
+  column.addColorStop(0, 'rgba(255,140,50,0)');
+  column.addColorStop(1, 'rgba(255,150,60,0.16)');
+  ctx.fillStyle = column;
+  ctx.fillRect(210, 760, 300, 520);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
+
+  ctx.save();
   ctx.translate(360, 1218);
   ctx.fillStyle = '#090403';
   ctx.beginPath();
@@ -69,8 +79,9 @@ function drawFurnace(ctx, time, act) {
   ctx.stroke();
   ctx.restore();
 
-  const color = act >= 4 ? actColor(act) : PALETTE.furnaceCore;
-  ctx.strokeStyle = rgba(color, act >= 4 ? 0.28 : 0.16);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = rgba(PALETTE.furnaceCore, 0.16);
   ctx.lineWidth = 3;
   ctx.lineCap = 'round';
   for (let i = 0; i < 9; i += 1) {
@@ -81,6 +92,8 @@ function drawFurnace(ctx, time, act) {
     ctx.quadraticCurveTo(x - 12, 1260 - h * 0.5, x + 4, 1268 - h);
     ctx.stroke();
   }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
 }
 
 function drawAmbience(ctx, state, time, reduced) {
@@ -95,9 +108,11 @@ function drawAmbience(ctx, state, time, reduced) {
       const y = 120 + ((i * 97 + time * 8) % 620);
       ctx.fillRect(x, y, 2, 2);
     }
-  } else if (act === 2) {
-    ctx.fillStyle = rgba(PALETTE.act2, 0.34);
-    const n = Math.floor(34 * countScale);
+  }
+  if (act === 1 || act === 2) {
+    const density = act === 1 ? 0.5 : 1;
+    ctx.fillStyle = rgba(act === 1 ? PALETTE.furnaceCore : PALETTE.act2, 0.34);
+    const n = Math.floor(34 * countScale * density);
     for (let i = 0; i < n; i += 1) {
       const x = (i * 137 + Math.sin(i * 7) * 90 + 720) % 720;
       const y = 1280 - ((time * (28 + i % 17) + i * 71) % 620);
@@ -114,8 +129,14 @@ function drawAmbience(ctx, state, time, reduced) {
       ctx.fillRect(x, y, 2, 5);
     }
   } else if (act === 4) {
-    ctx.strokeStyle = rgba(PALETTE.act4, 0.24);
-    ctx.lineWidth = 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(200, 1150, 320, 112);
+    ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = rgba('#5CFFC4', 0.30);
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
     const n = Math.floor(12 * countScale);
     for (let i = 0; i < n; i += 1) {
       const x = 170 + i * 35;
@@ -125,6 +146,8 @@ function drawAmbience(ctx, state, time, reduced) {
       ctx.quadraticCurveTo(x + 10, y, x - 4, y - 22);
       ctx.stroke();
     }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.restore();
   } else {
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     for (let i = 0; i < 34; i += 1) {

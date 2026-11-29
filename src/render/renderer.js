@@ -52,14 +52,23 @@ export function createRenderer({ canvas, scaler, reduced = false } = {}) {
       }
 
       drawStudio(ctx, studioCache, state, timeSeconds, reduced);
-      drawMould(ctx, state, timeSeconds);
+      if (state.mode !== 'RESULTS') drawMould(ctx, state, timeSeconds);
       drawBlowpipe(ctx);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 112, CFG.W, CFG.H - 112);
+      ctx.clip();
       drawGlassVessel(ctx, state, timeSeconds, reduced);
-      drawTongs(ctx, state, timeSeconds);
+      ctx.restore();
+      if (state.mode !== 'RESULTS') drawTongs(ctx, state, timeSeconds);
       fx.draw(ctx);
       ctx.restore();
 
       if (vignette) ctx.drawImage(vignette, 0, 0);
+      if (state.mode === 'RESULTS') {
+        ctx.fillStyle = 'rgba(5,2,2,0.55)';
+        ctx.fillRect(0, 0, CFG.W, CFG.H);
+      }
       drawHud(ctx, state, extras.muted === true, timeSeconds);
       drawTitleCard(ctx, state, timeSeconds);
       drawResultsCard(ctx, state, timeSeconds);

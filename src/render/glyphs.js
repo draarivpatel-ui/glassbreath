@@ -63,11 +63,16 @@ function strokeLines(ctx, lines, unit, width, style, ox = 0, oy = 0) {
   }
 }
 
-export function drawGlyph(ctx, char, x, y, unit, color, alpha = 1) {
+export function drawGlyph(ctx, char, x, y, unit, color, alpha = 1, glow = null) {
   const lines = GLYPHS[char] ?? GLYPHS[char?.toUpperCase?.()] ?? [];
   if (!lines.length) return;
   ctx.save();
   ctx.globalAlpha *= alpha;
+  if (glow) {
+    ctx.globalCompositeOperation = 'lighter';
+    strokeLines(ctx, lines, unit, unit * 2.2, glow, x, y);
+    ctx.globalCompositeOperation = 'source-over';
+  }
   strokeLines(ctx, lines, unit, unit * 0.9, 'rgba(0,0,0,0.5)', x, y);
   strokeLines(ctx, lines, unit, unit * 0.6, color, x, y);
   strokeLines(ctx, lines, unit, unit * 0.18, 'rgba(255,255,255,0.6)', x - unit * 0.12, y - unit * 0.12);
@@ -79,13 +84,13 @@ export function measureStrokeText(text, unit) {
   return text.length * GLYPH_ADVANCE * unit - (GLYPH_ADVANCE - 4) * unit;
 }
 
-export function drawStrokeText(ctx, text, x, y, unit, color, alpha = 1, align = 'left') {
+export function drawStrokeText(ctx, text, x, y, unit, color, alpha = 1, align = 'left', glow = null) {
   let startX = x;
   const width = measureStrokeText(text, unit);
   if (align === 'center') startX -= width / 2;
   if (align === 'right') startX -= width;
   for (let i = 0; i < text.length; i += 1) {
-    drawGlyph(ctx, text[i], startX + i * GLYPH_ADVANCE * unit, y, unit, color, alpha);
+    drawGlyph(ctx, text[i], startX + i * GLYPH_ADVANCE * unit, y, unit, color, alpha, glow);
   }
   return width;
 }

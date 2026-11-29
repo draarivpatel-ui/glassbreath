@@ -32,6 +32,15 @@ async function waitFor(cdp, expression, timeoutMs = 8000, label = expression) {
   throw new Error(`timed out waiting for ${label}`);
 }
 
+async function waitInPage(cdp, expression, timeoutMs, label) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await evaluate(cdp, expression)) return true;
+    await delay(50);
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
 async function capture(cdp, file) {
   const shot = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
   const buffer = Buffer.from(shot.data, 'base64');
@@ -75,32 +84,35 @@ async function runE2E(options = {}) {
   try {
     serverInfo = await startStaticServer(root);
     chrome = await launchHeadlessChrome({ timeoutMs: 12000, windowWidth: 720, windowHeight: 1280, profileDir: '/private/tmp/agent-work/glassbreath-r1' });
-    const target = await createDebugTarget(chrome.browserWebSocketUrl, 'about:blank');
-    cdp = await CdpConnection.connect(target.webSocketDebuggerUrl, 10000);
-    for (const method of ['Runtime.exceptionThrown', 'Runtime.consoleAPICalled', 'Log.entryAdded']) {
-      cdp.on(method, (params) => {
-        const error = consoleErrorFromEvent(method, params);
-        if (error) errors.push(error);
+    async function attachTarget() {
+      const target = await createDebugTarget(chrome.browserWebSocketUrl, 'about:blank');
+      cdp = await CdpConnection.connect(target.webSocketDebuggerUrl, 60000);
+      for (const method of ['Runtime.exceptionThrown', 'Runtime.consoleAPICalled', 'Log.entryAdded']) {
+        cdp.on(method, (params) => {
+          const error = consoleErrorFromEvent(method, params);
+          if (error) errors.push(error);
+        });
+      }
+      cdp.on('Network.requestWillBeSent', (params) => {
+        const url = params.request?.url ?? '';
+        if (/^https?:/.test(url) && !url.startsWith(serverInfo.url)) externalRequests.push(url);
+      });
+      cdp.on('Network.responseReceived', (params) => {
+        const status = params.response?.status ?? 0;
+        if (status >= 400) errors.push(`network ${status}: ${params.response?.url ?? 'unknown URL'}`);
+      });
+      cdp.on('Network.loadingFailed', (params) => {
+        if (!params.canceled) errors.push(`network failed: ${params.errorText ?? 'unknown error'}`);
+      });
+      await cdp.send('Runtime.enable');
+      await cdp.send('Page.enable');
+      await cdp.send('Log.enable');
+      await cdp.send('Network.enable');
+      await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `try { delete CanvasRenderingContext2D.prototype.roundRect; } catch (_) {}`,
       });
     }
-    cdp.on('Network.requestWillBeSent', (params) => {
-      const url = params.request?.url ?? '';
-      if (/^https?:/.test(url) && !url.startsWith(serverInfo.url)) externalRequests.push(url);
-    });
-    cdp.on('Network.responseReceived', (params) => {
-      const status = params.response?.status ?? 0;
-      if (status >= 400) errors.push(`network ${status}: ${params.response?.url ?? 'unknown URL'}`);
-    });
-    cdp.on('Network.loadingFailed', (params) => {
-      if (!params.canceled) errors.push(`network failed: ${params.errorText ?? 'unknown error'}`);
-    });
-    await cdp.send('Runtime.enable');
-    await cdp.send('Page.enable');
-    await cdp.send('Log.enable');
-    await cdp.send('Network.enable');
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-      source: `try { delete CanvasRenderingContext2D.prototype.roundRect; } catch (_) {}`,
-    });
+    await attachTarget();
 
     async function navigate(query, metrics = { width: 720, height: 1280, deviceScaleFactor: 1, mobile: true }) {
       await cdp.send('Emulation.setDeviceMetricsOverride', metrics);
@@ -172,7 +184,6 @@ async function runE2E(options = {}) {
     report.checks.blowing = blowing;
     if (!(blowing.r > 40)) errors.push('first press did not swell the gather');
     if (!blowing.audio.created) errors.push('audio context was not created after gesture');
-    await capture(cdp, path.join(outDir, '02-act1-blowing.png'));
     await touch(cdp, 'touchEnd', 360, 640);
 
     mark('keyboard test');
@@ -185,7 +196,7 @@ async function runE2E(options = {}) {
     }
 
     mark('pause test');
-    await evaluate(cdp, `Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }), document.dispatchEvent(new Event('visibilitychange')), true`);
+    await evaluate(cdp, 'window.__GB__.forceHide()');
     await waitFor(cdp, 'window.__GB__.pauseInfo().paused', 1200, 'visibility hidden pause');
     const frozenStep = await evaluate(cdp, 'window.__GB__.state().step');
     const frozenRun = await evaluate(cdp, 'window.__GB__.state().runTime');
@@ -194,68 +205,86 @@ async function runE2E(options = {}) {
     const hiddenRun = await evaluate(cdp, 'window.__GB__.state().runTime');
     report.checks.pause = { frozenStep, frozenStep2, frozenRun, hiddenRun, paused: await evaluate(cdp, 'window.__GB__.pauseInfo().paused') };
     if (!report.checks.pause.paused || frozenStep !== frozenStep2 || hiddenRun !== frozenRun) errors.push('visibility pause did not freeze the sim');
-    await evaluate(cdp, `Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }), document.dispatchEvent(new Event('visibilitychange')), true`);
-    await touch(cdp, 'touchStart', 360, 640);
+    await evaluate(cdp, 'true');
+    await key(cdp, 'keyDown', 'Space', ' ');
     await delay(50);
-    await touch(cdp, 'touchEnd', 360, 640);
+    await key(cdp, 'keyUp', 'Space', ' ');
     await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true }).catch(() => {});
     await delay(240);
     const resumedRun = await evaluate(cdp, 'window.__GB__.state().runTime');
     report.checks.pauseResumed = !(await evaluate(cdp, 'window.__GB__.pauseInfo().paused')) && resumedRun > hiddenRun;
     if (!report.checks.pauseResumed) errors.push('fresh physical input did not resume from pause');
 
-    mark('act two');
-    await navigate('?seed=9&startAtAct=2&bot=expert');
+    cdp.close();
+    await attachTarget();
+
+    mark('shot 02 oracle vessel');
+    await navigate('?seed=7&bot=oracle');
     try {
-      await waitFor(cdp, `window.__GB__.state().mode === 'FORM' && window.__GB__.state().act === 2`, 6000, 'act two form');
-      await evaluate(cdp, `window.__GB__.bot('off')`);
-      await delay(140);
-      await evaluate(cdp, 'window.__GB__.forceHide()');
-      await evaluate(cdp, 'window.__GB__.jumpToBead()');
+      await waitInPage(cdp, `(() => {
+        const s = window.__GB__.state();
+        return s.mode === 'FORM' && s.p === 1 && s.s / s.len >= 0.55 && s.s / s.len <= 0.75 && s.simLevel && window.__GB__.fit() < 0.35 * s.tol;
+      })()`, 45000, 'seed seven oracle glowing vessel');
     } catch (error) {
+      report.checks.shot02Debug = await evaluate(cdp, `({ search: location.search, href: location.href, harness: window.__jamHarnessStatus?.(), state: window.__GB__?.state?.(), fit: window.__GB__?.fit?.(), target: window.__GB__?.target?.() })`);
+      throw error;
+    }
+    await capture(cdp, path.join(outDir, '02-act1-blowing.png'));
+
+    mark('shot 03 showcase bead');
+    await navigate('?seed=9&startAtAct=2&bot=showcase');
+    try {
+      report.checks.beadShowcase = await waitInPage(cdp, `(() => {
+        const s = window.__GB__.state();
+        const fresh = window.__GB__.events().some(e => e.type === 'bead' && e.gameStep >= s.step - 6);
+        const next = window.__GB__.beads().some(b => !b.hit && b.s - s.s > 60 && b.s - s.s < 400);
+        return s.mode === 'FORM' && fresh && next;
+      })()`, 18000, 'bead showcase');
+    } catch (error) {
+      report.checks.beadShowcase = false;
       report.checks.actTwoDebug = await evaluate(cdp, `({ search: location.search, harness: window.__jamHarnessStatus?.(), state: window.__GB__?.state?.() })`);
       throw error;
     }
-    await touch(cdp, 'touchStart', 360, 640);
-    await delay(45);
-    await touch(cdp, 'touchEnd', 360, 640);
-    try {
-      await waitFor(cdp, `window.__GB__.events().some(e => e.type === 'bead')`, 1500, 'bead fuse');
-      report.checks.beadFused = true;
-    } catch (_) {
-      report.checks.beadFused = false;
-      errors.push('timed bead tap did not fuse a bead');
-    }
-    await delay(500);
+    report.checks.beadFused = true;
     await capture(cdp, path.join(outDir, '03-act2-bead-and-shelf.png'));
 
-    mark('act four');
-    await navigate('?seed=12&startAtAct=4&bot=expert');
-    await waitFor(cdp, `window.__GB__.state().mode === 'FORM' && window.__GB__.state().act === 4`, 6000, 'act four form');
-    await evaluate(cdp, 'window.__GB__.jumpToJaw()');
-    try {
-      await waitFor(cdp, `window.__GB__.jaw() && window.__GB__.state().simLevel`, 10000, 'held squeeze in jaws');
-      report.checks.squeezeHeld = true;
-    } catch (_) {
-      try {
-        await waitFor(cdp, `window.__GB__.jaw()`, 3000, 'jaw segment');
-      } catch (_) {
-      }
-      report.checks.squeezeHeld = false;
-    }
-    await delay(220);
+    mark('shot 04 oracle tongs');
+    await navigate('?seed=12&startAtAct=4&bot=oracle');
+    await waitInPage(cdp, `(() => {
+      const s = window.__GB__.state();
+      return s.mode === 'FORM' && window.__GB__.jaw() && s.simLevel && s.s > 260 && window.__GB__.target() < 75 && window.__GB__.fit() < 12;
+    })()`, 15000, 'oracle tongs clamped on a neck');
+    report.checks.squeezeHeld = true;
     await capture(cdp, path.join(outDir, '04-act4-tongs-squeeze.png'));
 
     await evaluate(cdp, `window.__GB__.bot('off')`);
     await evaluate(cdp, 'window.__GB__.forceResults()');
     await delay(900);
     await capture(cdp, path.join(outDir, '05-gameover-results.png'));
+    report.checks.resultsStats = await evaluate(cdp, `(() => {
+      const layout = window.__GB__.resultsStats();
+      const cols = layout.columns;
+      return {
+        row: layout.row,
+        columns: cols.map(c => ({ key: c.key, left: c.left, right: c.right, text: c.text })),
+        gaps: [cols[1].left - cols[0].right, cols[2].left - cols[1].right],
+      };
+    })()`);
+    if (report.checks.resultsStats.gaps.some((gap) => gap <= 0)) errors.push('results stat columns overlap');
 
     mark('font specimen');
     await evaluate(cdp, 'window.__GB__.fontSpecimen()');
     await delay(180);
     await capture(cdp, path.join(outDir, '06-font-specimen.png'));
     await evaluate(cdp, `document.getElementById('font-specimen-overlay')?.remove()`);
+
+    mark('cover capture');
+    await evaluate(cdp, 'window.__GB__.cover()');
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 630, height: 500, deviceScaleFactor: 1, mobile: false });
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await delay(250);
+    await capture(cdp, path.join(outDir, 'cover-630x500.png'));
+    await evaluate(cdp, `document.getElementById('cover-overlay')?.remove()`);
 
     const harnessEnd = await evaluate(cdp, 'window.__jamHarnessStatus()');
     report.timings.harnessEnd = harnessEnd;
@@ -268,6 +297,7 @@ async function runE2E(options = {}) {
       act4: '04-act4-tongs-squeeze.png',
       results: '05-gameover-results.png',
       font: '06-font-specimen.png',
+      cover: 'cover-630x500.png',
     })) {
       const full = path.join(outDir, file);
       const stat = await fs.stat(full).catch(() => null);

@@ -75,7 +75,7 @@ export function drawVesselMini(ctx, vessel, x, y, w, h, options = {}) {
   if (vessel.masterwork) {
     ctx.strokeStyle = PALETTE.bead;
     ctx.lineWidth = Math.max(1.5, w * 0.05);
-    const lip = samples[samples.length - 1];
+    const lip = samples[0];
     ctx.beginPath();
     ctx.ellipse(0, top + lip.s * scale, Math.max(3, lip.r * scale), Math.max(2, lip.r * scale * 0.16), 0, 0, Math.PI * 2);
     ctx.stroke();

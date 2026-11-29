@@ -36,9 +36,9 @@ if grep -R -n -E 'https?://|//cdn' "$STAGING/index.html" "$STAGING/engine" "$STA
   grep -R -n -E 'https?://|//cdn' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >&2
   exit 1
 fi
-if grep -R -n 'roundRect' "$STAGING/src" >/dev/null; then
-  echo "native roundRect reference found" >&2
-  grep -R -n 'roundRect' "$STAGING/src" >&2
+if grep -R -n -E 'roundRect|ctx\.filter|createConicGradient|OffscreenCanvas|letterSpacing' "$STAGING/src" >/dev/null; then
+  echo "unsupported canvas reference found" >&2
+  grep -R -n -E 'roundRect|ctx\.filter|createConicGradient|OffscreenCanvas|letterSpacing' "$STAGING/src" >&2
   exit 1
 fi
 if grep -R -n -E 'fetch\(|XMLHttpRequest|WebSocket' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then

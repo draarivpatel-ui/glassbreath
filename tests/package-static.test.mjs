@@ -55,19 +55,22 @@ test('production source never calls the native rounded rectangle primitive or ca
     const text = fs.readFileSync(file, 'utf8');
     assert.equal(text.includes('roundRect'), false, path.relative(root, file));
     assert.equal(text.includes('fillText'), false, path.relative(root, file));
+    for (const forbiddenApi of ['ctx.filter', 'createConicGradient', 'OffscreenCanvas', 'letterSpacing']) {
+      assert.equal(text.includes(forbiddenApi), false, `${path.relative(root, file)} uses ${forbiddenApi}`);
+    }
   }
 });
 
 test('itch pack script excludes development files and rejects every production hook', () => {
   const pack = fs.readFileSync(path.join(root, 'scripts/pack-itch.sh'), 'utf8');
-  for (const needle of ['bots\\.js', 'debug\\.js', 'debug-main\\.js', 'debug-e2e\\.html', 'edgeProvider', 'onRuntime', 'startAtZone', 'startAtAct', 'triggerHide', 'forceResults', 'debugController', 'roundRect', 'fetch\\(', 'XMLHttpRequest', 'WebSocket']) {
+  for (const needle of ['bots\\.js', 'debug\\.js', 'debug-main\\.js', 'debug-e2e\\.html', 'edgeProvider', 'onRuntime', 'startAtZone', 'startAtAct', 'triggerHide', 'forceResults', 'debugController', 'roundRect', 'ctx\\.filter', 'createConicGradient', 'OffscreenCanvas', 'letterSpacing', 'fetch\\(', 'XMLHttpRequest', 'WebSocket']) {
     assert.ok(pack.includes(needle), `pack script missing ${needle}`);
   }
 });
 
 test('package verifier rejects developer files harness references external urls and validates imports and crcs', () => {
   const verify = fs.readFileSync(path.join(root, 'scripts/verify-package.mjs'), 'utf8');
-  for (const needle of ['bots\\.js', 'debug\\.js', 'debug-main\\.js', 'debug-e2e\\.html', 'edgeProvider', 'onRuntime', 'startAtZone', 'startAtAct', 'triggerHide', 'forceResults', 'debugController', 'https?:\\/\\/', 'crcValid', 'namedImports', 'headCheck']) {
+  for (const needle of ['bots\\.js', 'debug\\.js', 'debug-main\\.js', 'debug-e2e\\.html', 'edgeProvider', 'onRuntime', 'startAtZone', 'startAtAct', 'triggerHide', 'forceResults', 'debugController', 'ctx\\.filter', 'createConicGradient', 'OffscreenCanvas', 'letterSpacing', 'https?:\\/\\/', 'crcValid', 'namedImports', 'headCheck']) {
     assert.ok(verify.includes(needle), `package verifier missing ${needle}`);
   }
 });

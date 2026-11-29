@@ -20,7 +20,10 @@ test('ported balance lands inside the design acceptance bands', { skip: !enabled
   assert.ok(mediocre.pieces45 >= 3.3 && mediocre.pieces45 <= 4.2, `mediocre pieces by forty five ${mediocre.pieces45}`);
   assert.ok(mediocre.meanRun >= 100 && mediocre.meanRun <= 170, `mediocre mean run ${mediocre.meanRun}`);
   assert.ok(expert.meanRun >= 250 && expert.meanRun <= 420, `expert mean run ${expert.meanRun}`);
-  assert.ok(expert.perfectShare >= 0.80, `expert perfect share ${expert.perfectShare}`);
+  assert.ok(expert.perfectShare >= 0.80 && expert.perfectShare <= 0.92, `expert perfect share ${expert.perfectShare}`);
+  assert.ok(mediocre.perfectShare >= 0.20 && mediocre.perfectShare <= 0.35, `mediocre perfect share ${mediocre.perfectShare}`);
+  assert.ok(expert.beadHitRate >= 0.45 && expert.beadHitRate <= 0.63, `expert bead hit rate ${expert.beadHitRate}`);
+  assert.ok(mediocre.beadHitRate >= 0.20 && mediocre.beadHitRate <= 0.35, `mediocre bead hit rate ${mediocre.beadHitRate}`);
   assert.ok(metrics.meanRatio >= 2.5 && metrics.meanRatio <= 3.5, `mean ratio ${metrics.meanRatio}`);
   assert.ok(metrics.medianRatio >= 2.5 && metrics.medianRatio <= 3.5, `median ratio ${metrics.medianRatio}`);
 });

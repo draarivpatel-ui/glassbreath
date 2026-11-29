@@ -172,8 +172,9 @@ export async function createDebugTarget(browserWebSocketUrl, pageUrl) {
 }
 
 export class CdpConnection {
-  constructor(webSocket) {
+  constructor(webSocket, commandTimeoutMs = 10000) {
     this.webSocket = webSocket;
+    this.commandTimeoutMs = commandTimeoutMs;
     this.nextId = 1;
     this.pending = new Map();
     this.listeners = new Map();
@@ -190,7 +191,7 @@ export class CdpConnection {
   static connect(webSocketUrl, timeoutMs = 10000) {
     const webSocket = new WebSocket(webSocketUrl);
     return withTimeout(new Promise((resolve, reject) => {
-      webSocket.addEventListener('open', () => resolve(new CdpConnection(webSocket)), { once: true });
+      webSocket.addEventListener('open', () => resolve(new CdpConnection(webSocket, timeoutMs)), { once: true });
       webSocket.addEventListener('error', () => reject(new Error('CDP websocket connection failed')), { once: true });
     }), timeoutMs, 'CDP websocket connection');
   }
@@ -226,7 +227,7 @@ export class CdpConnection {
     const id = this.nextId;
     this.nextId += 1;
     const payload = JSON.stringify({ id, method, params });
-    const timeoutMs = Number(process.env.CDP_TIMEOUT_MS ?? 10000);
+    const timeoutMs = Number(process.env.CDP_TIMEOUT_MS ?? this.commandTimeoutMs ?? 10000);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         if (this.pending.delete(id)) reject(new Error(`${method}: CDP command timed out after ${timeoutMs} ms`));

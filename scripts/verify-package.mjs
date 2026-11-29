@@ -8,7 +8,7 @@ import { startStaticServer, runBrowserSmoke } from './verify-smoke.mjs';
 
 const execFileAsync = promisify(execFile);
 const TEXT_EXTENSIONS = new Set(['.html', '.js', '.css']);
-const DEVELOPER_REFERENCE = /(__jamHarnessStatus|__GB__|__glassbreathDebug|bots\.js|debug\.js|debug-main\.js|debug-e2e\.html|edgeProvider|onRuntime|startAtZone|startAtAct|triggerHide|forceResults|forceGameOver|debugController|createExpertBot|createMediocreBot|\?debug|debug=1|URLSearchParams|location\.search|https?:\/\/|\/\/cdn)/;
+const DEVELOPER_REFERENCE = /(__jamHarnessStatus|__GB__|__glassbreathDebug|bots\.js|debug\.js|debug-main\.js|debug-e2e\.html|edgeProvider|onRuntime|startAtZone|startAtAct|triggerHide|forceResults|forceGameOver|debugController|createExpertBot|createMediocreBot|\?debug|debug=1|URLSearchParams|location\.search|roundRect|ctx\.filter|createConicGradient|OffscreenCanvas|letterSpacing|https?:\/\/|\/\/cdn)/;
 
 async function walkFiles(dir) {
   const output = [];

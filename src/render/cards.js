@@ -21,11 +21,44 @@ export function drawTitleCard(ctx, state, time) {
   const unit = 16;
   const glassWidth = measureStrokeText('GLASS', unit);
   const breathWidth = measureStrokeText('BREATH', unit);
-  drawStrokeText(ctx, 'GLASS', 360 - glassWidth / 2, 348, unit, PALETTE.molten, 1);
-  drawStrokeText(ctx, 'BREATH', 360 - breathWidth / 2, 462, unit, PALETTE.moltenWarm, 1);
-  const phase = (time * 1.2) % 1;
-  drawBreathIcon(ctx, 360, CFG.HEAD_Y, 74, PALETTE.molten, phase);
+  const glow = rgba(PALETTE.moltenWarm, 0.16);
+  drawStrokeText(ctx, 'GLASS', 360 - glassWidth / 2, 348, unit, PALETTE.molten, 1, 'left', glow);
+  drawStrokeText(ctx, 'BREATH', 360 - breathWidth / 2, 462, unit, PALETTE.moltenWarm, 1, 'left', glow);
+  const phase = (time * 0.25) % 1;
+  drawBreathIcon(ctx, 360, CFG.HEAD_Y, 74, rgba(PALETTE.molten, 0.6), phase);
   ctx.restore();
+}
+
+export function resultsStatLayout(state) {
+  const row = 742;
+  const iconY = row + 21;
+  const unit = 7;
+  const iconSlot = 46;
+  const gap = 14;
+  const defs = [
+    { key: 'best', cx: 168, value: state.bestScore },
+    { key: 'pieces', cx: 360, value: state.stats.piecesCompleted },
+    { key: 'beads', cx: 552, value: state.stats.beadHits },
+  ];
+  const columns = defs.map((def) => {
+    const text = String(Math.max(0, Math.floor(def.value)));
+    const textWidth = measureStrokeText(text, unit);
+    const width = iconSlot + gap + textWidth;
+    const left = def.cx - width / 2;
+    return {
+      ...def,
+      text,
+      textWidth,
+      width,
+      left,
+      right: left + width,
+      iconX: left + iconSlot / 2,
+      textX: left + iconSlot + gap,
+      row,
+      iconY,
+    };
+  });
+  return { row, iconY, unit, iconSlot, gap, columns };
 }
 
 export function drawResultsCard(ctx, state, time) {
@@ -47,25 +80,30 @@ export function drawResultsCard(ctx, state, time) {
   ctx.stroke();
 
   const vessels = state.pieces.slice(-8);
-  const startX = 108;
+  const gap = Math.min(66, 520 / Math.max(1, vessels.length));
+  const startX = 360 - (vessels.length - 1) * gap / 2;
   for (let i = 0; i < vessels.length; i += 1) {
-    const x = startX + i * 66;
+    const x = startX + i * gap;
     drawVesselMini(ctx, vessels[i], x, 456, 48, 136, { samples: 48, alpha: 0.82 });
   }
 
   const scoreText = String(Math.max(0, Math.floor(state.score)));
   drawStrokeText(ctx, scoreText, 360, 610, 14, PALETTE.molten, 1, 'center');
-  drawFlameIcon(ctx, 196, 790, 54, PALETTE.furnaceEdge);
-  drawStrokeText(ctx, String(Math.max(0, Math.floor(state.bestScore))), 232, 764, 8, PALETTE.ink, 1);
 
-  const piecesText = String(state.stats.piecesCompleted);
-  drawStrokeText(ctx, `${piecesText}x`, 478, 764, 8, PALETTE.ink, 1);
-  for (let i = 0; i < Math.min(3, state.stats.piecesCompleted); i += 1) {
-    ctx.strokeStyle = PALETTE.bead;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(486 + i * 20, 820, 6, 0, Math.PI * 2);
-    ctx.stroke();
+  const statLayout = resultsStatLayout(state);
+  const vesselIcon = { act: 2, len: 100, rings: [{ s: 0, r: 14 }, { s: 50, r: 30 }, { s: 100, r: 20 }], beads: [], masterwork: false, broken: false };
+  for (const col of statLayout.columns) {
+    if (col.key === 'best') {
+      drawFlameIcon(ctx, col.iconX, col.iconY, 46, PALETTE.furnaceEdge);
+    } else if (col.key === 'pieces') {
+      drawVesselMini(ctx, vesselIcon, col.iconX, col.iconY, 30, 46, { alpha: 0.9 });
+    } else {
+      ctx.fillStyle = PALETTE.bead;
+      ctx.beginPath();
+      ctx.arc(col.iconX, col.iconY, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    drawStrokeText(ctx, col.text, col.textX, statLayout.row, statLayout.unit, PALETTE.ink, 1);
   }
 
   const pulse = 0.75 + 0.25 * Math.sin(time * 4);

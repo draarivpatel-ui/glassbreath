@@ -93,6 +93,21 @@ function drawBeadMarks(ctx, state, currentS, time) {
       ctx.arc(360 + side * rTarget, y, 9, 0, Math.PI * 2);
       ctx.stroke();
     }
+    if (!bead.hit) {
+      const u = (d - currentS) / state.piece.S;
+      if (u >= 0 && u <= 0.30) {
+        const t = u / 0.30;
+        const lift = u >= 0.07 && u <= 0.17;
+        ctx.strokeStyle = rgba(lift ? '#FFFFFF' : PALETTE.bead, 0.6 * (1 - t));
+        ctx.lineWidth = 2;
+        const radius = 9 + 22 * t;
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.arc(360 + side * rTarget, y, radius, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
   }
 }
 
@@ -116,9 +131,10 @@ export function drawShapingLine(ctx, time) {
   for (const side of [-1, 1]) {
     const x = 360 + side * 326;
     ctx.beginPath();
-    ctx.moveTo(x - side * 16, y - 18);
-    ctx.lineTo(x, y);
-    ctx.lineTo(x - side * 16, y + 18);
+    ctx.moveTo(x, y - 14);
+    ctx.lineTo(x, y + 14);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - side * 6, y);
     ctx.stroke();
   }
 }

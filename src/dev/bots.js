@@ -7,16 +7,15 @@ import { createGame } from '../sim/game.js';
 const BOT_DEFS = Object.freeze({
   novice: { latency: 0.30, threshold: 14, lookahead: null, velocity: 0, beadRate: 0.40, beadSigma: 0.10, slip: 0.010, dwellMin: 0.05, dwellMax: 0.05 },
   beginner: { latency: 0.30, threshold: 14, lookahead: null, velocity: 0, beadRate: 0.40, beadSigma: 0.10, slip: 0.010, dwellMin: 0.05, dwellMax: 0.05 },
-  mediocre: { latency: 0.20, threshold: 8, lookahead: 0.12, velocity: 0.08, beadRate: 0.70, beadSigma: 0.06, slip: 0.004, dwellMin: 0.05, dwellMax: 0.05 },
-  expert: { latency: 0.09, threshold: 0, lookahead: 0, velocity: 0, beadRate: 0.97, beadSigma: 0.025, slip: 0.003, dwellMin: 0.06, dwellMax: 0.10 },
+  mediocre: { latency: 0.25, threshold: 7, lookahead: 0.12, velocity: 0.08, beadRate: 0.45, beadSigma: 0.06, slip: 0.004, dwellMin: 0.05, dwellMax: 0.05 },
+  expert: { latency: 0.10, threshold: 0, lookahead: 0, velocity: 0, beadRate: 0.90, beadSigma: 0.025, slip: 0.003, dwellMin: 0.07, dwellMax: 0.11 },
   oracle: { latency: 0, threshold: 0, lookahead: 0, velocity: 0, beadRate: 0.97, beadSigma: 0.025, slip: 0, dwellMin: 0, dwellMax: 0 },
+  showcase: { latency: 0.09, threshold: 0, lookahead: 0, velocity: 0, beadRate: 1, beadSigma: 0, slip: 0, dwellMin: 0.06, dwellMax: 0.10 },
 });
 
 const PLANS = ['111', '110', '100', '000', '001', '011', '101'];
-
-function cloneGlassState(glass) {
-  return { r: glass.r, v: glass.v, s: glass.s, heat: glass.heat, strain: glass.strain };
-}
+const TAP_PRESS_STEPS = 5;
+const BEAD_RELEASE_LEAD = 0.16;
 
 function observationFor(state) {
   return {
@@ -75,8 +74,7 @@ export function createBot(kind = 'expert', seed = 1000) {
   let command = false;
   let lastSwitch = -999;
   let dwell = def.dwellMin;
-  let tapPressSteps = 0;
-  let tapReleaseSteps = 0;
+  let beadTap = null;
 
   function beadPlanFor(piece) {
     let plans = beadPlans.get(piece);
@@ -86,7 +84,7 @@ export function createBot(kind = 'expert', seed = 1000) {
         const error = normal01(random) * def.beadSigma;
         return {
           s: bead.s,
-          triggerS: bead.s + error * piece.S,
+          triggerS: bead.s + error * piece.S - (key === 'showcase' ? piece.S * CFG.DT * 0.5 : 0),
           attempt,
           done: false,
         };
@@ -98,7 +96,7 @@ export function createBot(kind = 'expert', seed = 1000) {
 
   function policyStep(state) {
     const obs = chooseObservation(history, stepIndex, latencySteps) ?? observationFor(state);
-    if (key === 'expert' || key === 'oracle') {
+    if (key === 'expert' || key === 'oracle' || key === 'showcase') {
       return predictiveDesired(obs.piece, obs, command, key === 'oracle' ? 0 : latencySteps);
     }
     const latencyLook = def.latency + (def.lookahead ?? 0);
@@ -116,10 +114,91 @@ export function createBot(kind = 'expert', seed = 1000) {
     return desired;
   }
 
+  function startBeadTap(state, plan) {
+    plan.done = true;
+    beadTap = { phase: 'prepare', triggerS: plan.triggerS, stepsLeft: 0 };
+    if (command) {
+      command = false;
+      lastSwitch = stepIndex;
+    }
+  }
+
+  function beadTapStep(state) {
+    if (!beadTap) return null;
+    if (beadTap.phase === 'prepare') {
+      command = false;
+      if (state.glass.s >= beadTap.triggerS) {
+        beadTap.phase = 'press';
+        beadTap.stepsLeft = TAP_PRESS_STEPS - 1;
+        command = true;
+        lastSwitch = stepIndex;
+        return true;
+      }
+      return false;
+    }
+    if (beadTap.phase === 'press') {
+      beadTap.stepsLeft -= 1;
+      if (beadTap.stepsLeft <= 0) beadTap.phase = 'release';
+      command = true;
+      return true;
+    }
+    command = false;
+    lastSwitch = stepIndex;
+    beadTap = null;
+    return false;
+  }
+
+  function oracleQuietPlan(state) {
+    if (key !== 'oracle' || state.mode !== 'FORM' || state.piece.act < 2 || state.piece.act >= 4) return null;
+    for (const plan of beadPlanFor(state.piece)) {
+      if (plan.done || !plan.attempt) continue;
+      const until = plan.triggerS - state.glass.s;
+      if (until < -state.piece.S * CFG.BEAD_WIN) continue;
+      if (until >= 0 && until <= state.piece.S * 1.05) return plan;
+      return null;
+    }
+    return null;
+  }
+
+  function beadTapEndError(state) {
+    const sim = {
+      r: state.glass.r,
+      v: state.glass.v,
+      s: state.glass.s,
+      heat: state.glass.heat,
+      strain: state.glass.strain,
+    };
+    for (let i = 0; i < Math.round(BEAD_RELEASE_LEAD / CFG.DT); i += 1) stepGlass(state.piece, sim, false, CFG.DT);
+    for (let i = 0; i < TAP_PRESS_STEPS; i += 1) stepGlass(state.piece, sim, true, CFG.DT);
+    return Math.abs(sim.r - target(state.piece, Math.min(sim.s, state.piece.len)));
+  }
+
+  function scheduleBeadTap(state) {
+    if (beadTap || state.mode !== 'FORM' || state.piece.act < 2 || (key === 'oracle' && state.piece.act >= 4)) return false;
+    const plans = beadPlanFor(state.piece);
+    for (const plan of plans) {
+      if (plan.done || !plan.attempt) continue;
+      if (state.glass.s > plan.triggerS + state.piece.S * CFG.BEAD_WIN) {
+        plan.done = true;
+        continue;
+      }
+      const leadS = BEAD_RELEASE_LEAD * state.piece.S;
+      if (state.glass.s >= plan.triggerS - leadS) {
+        if (key === 'showcase' || beadTapEndError(state) <= state.piece.tol * 0.70) {
+          startBeadTap(state, plan);
+          return true;
+        }
+        plan.done = true;
+      }
+      break;
+    }
+    return false;
+  }
+
   return {
     get command() { return command; },
     debug() {
-      return { stepIndex, command, tapPressSteps, tapReleaseSteps, dwell, historyLength: history.length };
+      return { stepIndex, command, beadTap, dwell, historyLength: history.length };
     },
     step(state) {
       history.push({ index: stepIndex, obs: observationFor(state) });
@@ -132,43 +211,26 @@ export function createBot(kind = 'expert', seed = 1000) {
         return true;
       }
 
-      if (tapPressSteps > 0) {
-        tapPressSteps -= 1;
+      const tapCommand = beadTapStep(state);
+      if (tapCommand !== null) {
         stepIndex += 1;
-        if (tapPressSteps === 0) tapReleaseSteps = 1;
-        return true;
+        return tapCommand;
       }
-      if (tapReleaseSteps > 0) {
-        tapReleaseSteps -= 1;
-        command = false;
-        lastSwitch = stepIndex;
+      if (scheduleBeadTap(state)) {
         stepIndex += 1;
-        return false;
+        return command;
       }
 
       let desired = policyStep(state);
       if (def.slip > 0 && random() < def.slip) desired = !command;
       const dwellSteps = Math.max(0, Math.round(dwell / CFG.DT));
-      if (desired !== command && stepIndex - lastSwitch >= dwellSteps) {
+      const quietPlan = oracleQuietPlan(state);
+      const requiredDwellSteps = quietPlan ? Math.ceil(0.08 / CFG.DT) : dwellSteps;
+      if (desired !== command && stepIndex - lastSwitch >= requiredDwellSteps) {
         command = desired;
         lastSwitch = stepIndex;
-        if (key === 'expert') {
+        if (key === 'expert' || key === 'showcase') {
           dwell = def.dwellMin + random() * (def.dwellMax - def.dwellMin);
-        }
-      }
-
-      if (state.mode === 'FORM' && state.piece.act >= 2) {
-        const plans = beadPlanFor(state.piece);
-        for (const plan of plans) {
-          if (plan.done || !plan.attempt) continue;
-          if (state.glass.s >= plan.triggerS) {
-            plan.done = true;
-            if (!command && tapPressSteps === 0 && tapReleaseSteps === 0 && stepIndex - lastSwitch >= dwellSteps) {
-              tapPressSteps = Math.max(1, Math.round(0.08 / CFG.DT));
-              command = true;
-              lastSwitch = stepIndex;
-            }
-          }
         }
       }
 

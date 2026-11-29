@@ -37,6 +37,16 @@ export function rgba(hex, alpha) {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
+export function mixRgba(a, b, t, alpha) {
+  const ca = hexToRgb(a);
+  const cb = hexToRgb(b);
+  const u = Math.max(0, Math.min(1, t));
+  const r = Math.round(ca.r + (cb.r - ca.r) * u);
+  const g = Math.round(ca.g + (cb.g - ca.g) * u);
+  const bl = Math.round(ca.b + (cb.b - ca.b) * u);
+  return `rgba(${r},${g},${bl},${alpha})`;
+}
+
 export function mixHex(a, b, t) {
   const ca = hexToRgb(a);
   const cb = hexToRgb(b);
