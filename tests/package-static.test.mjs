@@ -68,6 +68,7 @@ test('itch pack script excludes development files and rejects every production h
   }
   assert.ok(pack.includes('cp "$ROOT/LICENSE" "$STAGING/LICENSE"'), 'pack script does not stage LICENSE');
   assert.ok(pack.includes('rm -f "$STAGING/src/sim/snapshot.js"'), 'pack script does not exclude the unreferenced snapshot module');
+  assert.ok(pack.includes('cp -R "$ROOT/src/." "$STAGING/src/"'), 'pack script does not copy src contents portably');
 });
 
 test('package verifier rejects developer files harness references external urls and validates imports and crcs', () => {

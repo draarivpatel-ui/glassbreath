@@ -10,7 +10,7 @@ Open `index.html` through any static file server. The production game has no ext
 
 ## Verify
 
-Use Node 26 or newer. Browser verification needs Chrome or Chromium, and package verification needs the `zip` and `unzip` commands.
+Use Node 26 or newer. Browser verification needs Chrome or Chromium, and package verification needs the `zip` and `unzip` commands. If the browser is not on `PATH`, set `GLASSBREATH_CHROME` or `CHROME_PATH` to its executable.
 
 ```sh
 npm test

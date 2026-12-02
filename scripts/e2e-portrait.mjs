@@ -99,7 +99,7 @@ async function runE2E(options = {}) {
   try {
     serverInfo = await startStaticServer(root);
     chromeProfileDir = mkdtempSync(path.join(os.tmpdir(), 'glassbreath-e2e-'));
-    chrome = await launchHeadlessChrome({ timeoutMs: 12000, windowWidth: 720, windowHeight: 1280, profileDir: chromeProfileDir });
+    chrome = await launchHeadlessChrome({ timeoutMs: 12000, windowWidth: 720, windowHeight: 1280, profileDir: chromeProfileDir, chromePath: options.chromePath });
     async function attachTarget() {
       const target = await createDebugTarget(chrome.browserWebSocketUrl, 'about:blank');
       cdp = await CdpConnection.connect(target.webSocketDebuggerUrl, 60000);
@@ -358,9 +358,10 @@ async function runE2E(options = {}) {
 }
 
 function parseArgs(argv) {
-  const options = { outDir: null };
+  const options = { outDir: null, chromePath: null };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--out') options.outDir = argv[++i];
+    else if (argv[i] === '--chrome') options.chromePath = argv[++i];
     else throw new Error(`unknown argument: ${argv[i]}`);
   }
   return options;
@@ -369,7 +370,7 @@ function parseArgs(argv) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
-  const report = await runE2E({ root, outDir: args.outDir ? path.resolve(root, args.outDir) : path.join(root, 'shots') });
+  const report = await runE2E({ root, outDir: args.outDir ? path.resolve(root, args.outDir) : path.join(root, 'shots'), chromePath: args.chromePath });
   console.log(JSON.stringify(report, null, 2));
   if (!report.ok) process.exitCode = 1;
 }

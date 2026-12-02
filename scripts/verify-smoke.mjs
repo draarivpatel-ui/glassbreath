@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { constants as fsConstants, existsSync, mkdtempSync, realpathSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
@@ -34,6 +34,7 @@ function withTimeout(promise, timeoutMs, label) {
 
 export function resolveStaticPath(root, requestPath) {
   const rootResolved = path.resolve(root);
+  const rootReal = realpathSync(rootResolved);
   const cleanPath = requestPath === '/' ? '/index.html' : requestPath;
   let decoded;
   try {
@@ -41,9 +42,16 @@ export function resolveStaticPath(root, requestPath) {
   } catch (_) {
     return null;
   }
-  const resolved = path.resolve(rootResolved, `.${decoded}`);
-  if (resolved !== rootResolved && !resolved.startsWith(`${rootResolved}${path.sep}`)) {
+  const resolved = path.resolve(rootReal, `.${decoded}`);
+  if (resolved !== rootReal && !resolved.startsWith(`${rootReal}${path.sep}`)) {
     return null;
+  }
+  if (existsSync(resolved)) {
+    const realResolved = realpathSync(resolved);
+    if (realResolved !== rootReal && !realResolved.startsWith(`${rootReal}${path.sep}`)) {
+      return null;
+    }
+    return realResolved;
   }
   return resolved;
 }
@@ -86,25 +94,52 @@ export async function startStaticServer(root) {
   };
 }
 
-export async function findChromeExecutable(candidates = []) {
-  const defaults = [
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/Applications/Chromium.app/Contents/MacOS/Chromium',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ];
-  for (const candidate of [...candidates, ...defaults]) {
-    if (!candidate) {
-      continue;
+const CHROME_PATH_NAMES = ['google-chrome', 'chromium', 'chromium-browser', 'chrome'];
+const CHROME_ABSOLUTE_CANDIDATES = [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+];
+
+async function isExecutable(file) {
+  try {
+    await fs.access(file, fsConstants.X_OK);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function pushUnique(list, value) {
+  if (value && !list.includes(value)) list.push(value);
+}
+
+export async function findChromeExecutable(candidates = [], env = process.env) {
+  const explicit = [];
+  for (const candidate of candidates) pushUnique(explicit, candidate);
+  pushUnique(explicit, env.GLASSBREATH_CHROME);
+  pushUnique(explicit, env.CHROME_PATH);
+  pushUnique(explicit, env.CHROME);
+  for (const candidate of explicit) {
+    if (!await isExecutable(candidate)) {
+      throw new Error('configured Chrome executable is not executable: ' + candidate);
     }
-    try {
-      await fs.access(candidate);
-      return candidate;
-    } catch (_) {
+    return candidate;
+  }
+
+  for (const dir of (env.PATH || '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const name of CHROME_PATH_NAMES) {
+      const candidate = path.join(dir, name);
+      if (await isExecutable(candidate)) return candidate;
     }
   }
-  throw new Error('Chrome or Chromium executable was not found');
+  for (const candidate of CHROME_ABSOLUTE_CANDIDATES) {
+    if (await isExecutable(candidate)) return candidate;
+  }
+  throw new Error('Chrome or Chromium executable was not found; set GLASSBREATH_CHROME or CHROME_PATH');
 }
 
 export async function launchHeadlessChrome(options = {}) {
