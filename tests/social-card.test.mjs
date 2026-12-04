@@ -12,9 +12,11 @@ const page = `https://aariv.xyz/${repo}/`;
 const image = `${page}${preview}`;
 
 // The offline package must stay free of external references, so the web page may carry
-// exactly these two absolute URLs and the pack script and the package verifier allow exactly
-// these two lines. Each tag sits on its own line.
+// exactly these three absolute URLs (its own page address and preview image, which a browser
+// never requests) and the pack script and the package verifier allow exactly these three
+// lines. Each tag sits on its own line, in this order.
 const urlTags = [
+  `<meta property="og:url" content="${page}">`,
   `<meta property="og:image" content="${image}">`,
   `<meta name="twitter:image" content="${image}">`,
 ];
@@ -32,6 +34,7 @@ function tagContent(html, key) {
 
 test('social preview card points at the committed 1200x630 PNG', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8');
+  assert.equal(tagContent(html, 'og:url'), page);
   assert.equal(tagContent(html, 'og:image'), image);
   assert.equal(tagContent(html, 'twitter:image'), image);
   assert.equal(tagContent(html, 'twitter:card'), 'summary_large_image');
@@ -50,15 +53,15 @@ test('social preview card points at the committed 1200x630 PNG', () => {
   assert.equal(png.toString('ascii', png.length - 8, png.length - 4), 'IEND', 'png is complete');
 });
 
-test('index.html carries no absolute URL outside the two preview tags', () => {
+test('index.html carries no absolute URL outside the three preview tags', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8');
-  assert.deepEqual(html.match(/https?:\/\/[^"\s<]*/g), [image, image]);
+  assert.deepEqual(html.match(/https?:\/\/[^"\s<]*/g), [page, image, image]);
   for (const tag of urlTags) {
     assert.ok(html.includes(`\n  ${tag}\n`), `${tag} must stay on its own indented line`);
   }
 });
 
-test('the pack script and the package verifier allow exactly the two preview tags', () => {
+test('the pack script and the package verifier allow exactly the three preview tags', () => {
   const pack = readFileSync(join(root, 'scripts', 'pack-itch.sh'), 'utf8');
   const verifier = readFileSync(join(root, 'scripts', 'verify-package.mjs'), 'utf8');
   for (const tag of urlTags) {

@@ -11,10 +11,11 @@ const execFileAsync = promisify(execFile);
 const TEXT_EXTENSIONS = new Set(['.html', '.js', '.css']);
 const DEVELOPER_REFERENCE = /(__jamHarnessStatus|__GB__|__glassbreathDebug|bots\.js|debug\.js|debug-main\.js|debug-e2e\.html|edgeProvider|onRuntime|startAtZone|startAtAct|triggerHide|forceResults|forceGameOver|debugController|createExpertBot|createMediocreBot|\?debug|debug=1|URLSearchParams|location\.search|roundRect|ctx\.filter|createConicGradient|OffscreenCanvas|letterSpacing|https?:\/\/|\/\/cdn)/;
 
-// index.html names its own social preview image for link unfurlers. A browser never requests
-// those two tags, so they are the only absolute URLs the package may carry, and only as these
-// exact lines.
+// index.html names its own page address and social preview image for link unfurlers. A browser
+// never requests those three tags, so they are the only absolute URLs the package may carry,
+// and only as these exact lines.
 const SOCIAL_PREVIEW_TAGS = [
+  '<meta property="og:url" content="https://aariv.xyz/glassbreath/">',
   '<meta property="og:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">',
   '<meta name="twitter:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">',
 ];

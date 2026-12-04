@@ -29,11 +29,12 @@ test('repo source carries no home paths private emails or personal identifiers',
   }
 });
 
-// index.html names its own social preview image for link unfurlers. A browser never requests
-// those two tags, so they are not runtime references. They are the only absolute URLs a
-// production file may carry, and only as these exact lines. The pack script and the package
-// verifier allow the same two lines and nothing else.
+// index.html names its own page address and social preview image for link unfurlers. A browser
+// never requests those three tags, so they are not runtime references. They are the only
+// absolute URLs a production file may carry, and only as these exact lines. The pack script,
+// the package verifier and the social card test allow the same three lines and nothing else.
 const SOCIAL_PREVIEW_TAGS = [
+  '<meta property="og:url" content="https://aariv.xyz/glassbreath/">',
   '<meta property="og:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">',
   '<meta name="twitter:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">',
 ];
