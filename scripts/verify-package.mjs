@@ -11,6 +11,14 @@ const execFileAsync = promisify(execFile);
 const TEXT_EXTENSIONS = new Set(['.html', '.js', '.css']);
 const DEVELOPER_REFERENCE = /(__jamHarnessStatus|__GB__|__glassbreathDebug|bots\.js|debug\.js|debug-main\.js|debug-e2e\.html|edgeProvider|onRuntime|startAtZone|startAtAct|triggerHide|forceResults|forceGameOver|debugController|createExpertBot|createMediocreBot|\?debug|debug=1|URLSearchParams|location\.search|roundRect|ctx\.filter|createConicGradient|OffscreenCanvas|letterSpacing|https?:\/\/|\/\/cdn)/;
 
+// index.html names its own social preview image for link unfurlers. A browser never requests
+// those two tags, so they are the only absolute URLs the package may carry, and only as these
+// exact lines.
+const SOCIAL_PREVIEW_TAGS = [
+  '<meta property="og:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">',
+  '<meta name="twitter:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">',
+];
+
 async function walkFiles(dir) {
   const output = [];
   for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
@@ -107,7 +115,10 @@ async function validatePackageContents(tempDir) {
     const extension = path.extname(file).toLowerCase();
     if (!TEXT_EXTENSIONS.has(extension)) continue;
     const source = await fs.readFile(file, 'utf8');
-    const developerMatch = source.match(DEVELOPER_REFERENCE);
+    const scannable = extension === '.html'
+      ? SOCIAL_PREVIEW_TAGS.reduce((rest, tag) => rest.split(tag).join(''), source)
+      : source;
+    const developerMatch = scannable.match(DEVELOPER_REFERENCE);
     if (developerMatch) {
       errors.push(`developer or external reference in ${relative}: ${developerMatch[1]}`);
     }

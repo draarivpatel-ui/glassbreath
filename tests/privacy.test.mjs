@@ -29,6 +29,20 @@ test('repo source carries no home paths private emails or personal identifiers',
   }
 });
 
+// index.html names its own social preview image for link unfurlers. A browser never requests
+// those two tags, so they are not runtime references. They are the only absolute URLs a
+// production file may carry, and only as these exact lines. The pack script and the package
+// verifier allow the same two lines and nothing else.
+const SOCIAL_PREVIEW_TAGS = [
+  '<meta property="og:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">',
+  '<meta name="twitter:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">',
+];
+
+function runtimeSource(file, text) {
+  if (file !== path.join(root, 'index.html')) return text;
+  return SOCIAL_PREVIEW_TAGS.reduce((rest, tag) => rest.split(tag).join(''), text);
+}
+
 test('package runtime has no network APIs or external references', () => {
   const production = [
     path.join(root, 'index.html'),
@@ -37,7 +51,7 @@ test('package runtime has no network APIs or external references', () => {
   ];
   for (const file of production) {
     if (!/\.(js|html)$/.test(file)) continue;
-    const text = fs.readFileSync(file, 'utf8');
+    const text = runtimeSource(file, fs.readFileSync(file, 'utf8'));
     assert.equal(/(https?:\/\/|fetch\(|XMLHttpRequest|WebSocket)/.test(text), false, path.relative(root, file));
   }
 });

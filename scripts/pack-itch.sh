@@ -37,9 +37,23 @@ if grep -R -n -E "$DEVELOPER_PATTERN" "$STAGING/index.html" "$STAGING/engine" "$
   grep -R -n -E "$DEVELOPER_PATTERN" "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >&2
   exit 1
 fi
-if grep -R -n -E 'https?://|//cdn' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >/dev/null; then
+# index.html names its own social preview image for link unfurlers. A browser never requests
+# those two tags, so they are the only absolute URLs the package may carry, and only as these
+# exact lines. Any other URL in any file fails the pack.
+if grep -v -F \
+  -e '<meta property="og:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">' \
+  -e '<meta name="twitter:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">' \
+  "$STAGING/index.html" | grep -n -E 'https?://|//cdn' >/dev/null; then
   echo "external network reference found" >&2
-  grep -R -n -E 'https?://|//cdn' "$STAGING/index.html" "$STAGING/engine" "$STAGING/src" >&2
+  grep -v -F \
+    -e '<meta property="og:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">' \
+    -e '<meta name="twitter:image" content="https://aariv.xyz/glassbreath/docs/og-preview.png">' \
+    "$STAGING/index.html" | grep -n -E 'https?://|//cdn' >&2
+  exit 1
+fi
+if grep -R -n -E 'https?://|//cdn' "$STAGING/engine" "$STAGING/src" >/dev/null; then
+  echo "external network reference found" >&2
+  grep -R -n -E 'https?://|//cdn' "$STAGING/engine" "$STAGING/src" >&2
   exit 1
 fi
 if grep -R -n -E 'roundRect|ctx\.filter|createConicGradient|OffscreenCanvas|letterSpacing' "$STAGING/src" >/dev/null; then
